@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&family=Nanum+Myeongjo:wght@400;700&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
 /* ───────── 앱 틀: 설교이음의 색과 모양을 이어받음 ───────── */
@@ -142,6 +143,11 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 #flow{height:100%;column-fill:auto;will-change:transform}
 .folio{position:absolute;bottom:0;font-size:12px;letter-spacing:.06em;opacity:.55;font-family:var(--sans)}
 .rhead{position:absolute;top:0;font-size:11.5px;letter-spacing:.08em;opacity:.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .rhead.ed{display:flex;justify-content:space-between;gap:12px;opacity:1;font-size:13px;letter-spacing:0;padding-bottom:10px;border-bottom:1px solid var(--edline,#dde1ea)}
+.rhead.ed b{color:var(--edac);font-weight:700}.rhead.ed span{color:var(--edsoft)}
+.rhead.ed:empty{border:0}
+.folio.ed{display:flex;justify-content:space-between;opacity:1;font-size:13px;letter-spacing:0}
+.folio.ed span{color:var(--edsoft)}.folio.ed b{color:var(--edac);font-weight:700}
 .rfoot{display:flex;align-items:center;gap:12px;padding:8px 16px 12px;flex-shrink:0;color:var(--muted);font-size:12px}
 #reader.dark .rfoot{color:#8a93a3}
 .rfoot input{flex:1;accent-color:var(--accent)}
@@ -176,6 +182,9 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 .bk .chap{break-before:column;-webkit-column-break-before:always}
 .bk .cover{break-after:column;-webkit-column-break-after:always;height:var(--ph);display:flex;align-items:center;justify-content:center}
 .bk .cover svg{height:94%;max-width:100%;box-shadow:0 4px 18px rgba(0,0,0,.18)}
+.bk .opener{height:var(--ph);break-after:column;-webkit-column-break-after:always;display:flex;flex-direction:column;overflow:hidden}
+.bk .tocpage,.bk .colophon{break-after:column;-webkit-column-break-after:always}
+.bk .colophon{break-before:column;-webkit-column-break-before:always}
 .bk .titlepage{break-after:column;-webkit-column-break-after:always;height:var(--ph);display:flex;flex-direction:column;justify-content:center;text-align:center}
 
 @media (max-width:760px){
@@ -206,7 +215,7 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 /* 설교이음과 같은 가입 서버를 씁니다(교회이음 교인 명단과는 따로입니다). */
 const SUPABASE_URL = "https://bnfjpkbpjbkuaidysclq.supabase.co";
 const SUPABASE_KEY = "sb_publishable_yeMSSGWEb8G_SebUwf4r1Q_swsWOKW0";
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 
 const LIB = {
   jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
@@ -248,6 +257,10 @@ const uid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-
    한 테마 = 종이·글자색·포인트색·글꼴·제목 모양·표지 모양.
    같은 규칙으로 읽기 화면 CSS와 EPUB CSS를 함께 만듭니다. */
 const THEMES = [
+  { id:"margin", name:"여백", desc:"흰 종이, 코발트 블루, 큰 장 번호. 산뜻한 요즘 책",
+    paper:"#ffffff", ink:"#141a2e", soft:"#5b6475", accent:"#1c3fc4",
+    body:"'Pretendard','Noto Sans KR',sans-serif", head:"'Pretendard','Noto Sans KR',sans-serif",
+    lh:1.9, indent:"0", gap:".95em", chap:"left", rule:"none", cover:"ribbon", editorial:true, align:"left" },
   { id:"classic", name:"고전 명조", desc:"미색 종이에 명조. 소설·수필에 어울리는 전통 책",
     paper:"#fbf8f1", ink:"#2a2723", soft:"#8a7f70", accent:"#8c6a2f",
     body:"'Nanum Myeongjo','Noto Serif KR',serif", head:"'Nanum Myeongjo','Noto Serif KR',serif",
@@ -273,9 +286,14 @@ const THEMES = [
     body:"'Noto Serif KR',serif", head:"'Noto Serif KR',serif",
     lh:1.85, indent:"1em", gap:"0", chap:"center", rule:"gold", cover:"band", dark:true },
 ];
-const COVER_COLORS = ["#16283d","#5b3a8c","#2f5d50","#8c2f39","#a8802f","#3d3d3d","#d9cdb4","#7a9cc6"];
+const COVER_COLORS = ["#1c3fc4","#16283d","#5b3a8c","#2f5d50","#8c2f39","#a8802f","#3d3d3d","#d9cdb4","#7a9cc6"];
 const SIZES = { small:15, normal:17, large:19, xlarge:22 };
 const theme = id => THEMES.find(t => t.id === id) || THEMES[0];
+/* 여백 모양은 표지 색을 글의 포인트 색으로 함께 씀 */
+function bookTheme(book){
+  const t = theme(book.theme), c = book.coverColor;
+  return t.editorial && c && !isLight(c) ? { ...t, accent: c } : t;
+}
 
 /* scope: 읽기 화면은 ".bk", EPUB은 "body" */
 function themeCSS(t, scope, fs){
@@ -287,10 +305,11 @@ function themeCSS(t, scope, fs){
     gold:`content:"";display:block;width:2.2em;height:2px;background:${t.accent};margin:.8em ${centered?"auto":"0"} 0`,
     bar:`content:"";display:block;width:100%;height:1px;background:${t.soft};opacity:.4;margin:.7em 0 0`,
     dot:`content:"· · ·";display:block;color:${t.accent};margin:.6em 0 0;letter-spacing:.2em`,
+    none:`content:none`,
   }[t.rule];
   return `
 ${s}{background:${t.paper};color:${t.ink};font-family:${t.body};line-height:${t.lh};font-size:${size}px;word-break:normal;overflow-wrap:break-word}
-${s} p{text-indent:${t.indent};margin:0 0 ${t.gap};text-align:justify}
+${s} p{text-indent:${t.indent};margin:0 0 ${t.gap};text-align:${t.align || "justify"}}
 ${s} h1, ${s} h2{font-family:${t.head};color:${t.dark?t.ink:(t.id==="sermon"?"#16283d":t.ink)};text-indent:0;text-align:${centered?"center":"left"};font-weight:700}
 ${s} h1{font-size:1.55em;line-height:1.4;margin:${centered?"22%":"16%"} 0 1.6em;letter-spacing:-.01em}
 ${s} h1::after{${rule}}
@@ -306,7 +325,37 @@ ${s} li::marker{color:${t.accent}}
 ${s} .tp-title{font-family:${t.head};font-size:1.9em;line-height:1.35;font-weight:700;margin:0 0 .4em;text-indent:0;text-align:center}
 ${s} .tp-sub{color:${t.soft};text-indent:0;text-align:center;margin:0 0 2.4em}
 ${s} .tp-author{font-size:1.05em;letter-spacing:.15em;text-indent:0;text-align:center;color:${t.accent}}
-`;
+${s} .toc-title{font-family:${t.head};font-size:1.7em;font-weight:800;margin:0 0 .8em;text-indent:0;text-align:left;letter-spacing:-.02em}
+${s} .toc-row{display:flex;gap:.9em;align-items:baseline;padding:.65em 0;border-top:1px solid ${t.dark ? "rgba(255,255,255,.12)" : "rgba(20,26,46,.1)"};text-indent:0;margin:0}
+${s} .toc-row.sub{border-top:0;padding:.15em 0 .35em}
+${s} .toc-row .lb{width:3.6em;flex-shrink:0;color:${t.accent};font-size:.8em;font-weight:700}
+${s} .toc-row .tt{flex:1;font-weight:700}
+${s} .toc-row.sub .tt{font-weight:400;color:${t.soft};font-size:.92em}
+${s} .toc-row .pg{color:${t.accent};font-weight:700;font-size:.85em;font-variant-numeric:tabular-nums}
+${s} .toc-row.sub .pg{color:${t.soft};font-weight:400}
+${s} .colophon{padding-top:30%}
+${s} .colophon .cl-title{font-family:${t.head};font-size:1.25em;font-weight:700;margin:0 0 1em;text-indent:0;padding-top:1em;border-top:1px solid ${t.dark ? "rgba(255,255,255,.15)" : "rgba(20,26,46,.12)"}}
+${s} .colophon p.cl{display:flex;gap:1.2em;margin:.25em 0;text-indent:0;font-size:.9em}
+${s} .colophon p.cl b{width:4.5em;color:${t.soft};font-weight:700;flex-shrink:0}
+${t.editorial ? `
+${s} h1, ${s} h2{letter-spacing:-.025em;font-weight:800}
+${s} h1{font-size:1.8em;margin:0 0 1.1em}
+${s} h2{font-size:1.45em;margin:1.6em 0 .9em}
+${s} h3{color:${t.ink};font-size:1.1em;font-weight:700}
+${s} .opener .num{font-family:${t.head};font-size:4.4em;font-weight:800;color:${t.accent};line-height:1;letter-spacing:-.04em;margin:.4em 0 .55em;text-indent:0}
+${s} .opener .num i{display:inline-block;width:.16em;height:.16em;background:${t.accent};opacity:.45;margin-left:.12em}
+${s} .opener h1{margin:0 0 .9em;font-size:1.75em}
+${s} .opener .epi{color:${t.soft};text-indent:0;margin:0;line-height:1.9}
+${s} .opener .art{margin-top:auto;height:42%;min-height:6em}
+${s} .opener .art svg{display:block;width:100%;height:100%}
+${s} blockquote{border:0;padding:0;margin:1.8em 0;text-align:center;color:${t.accent};font-weight:700;font-size:1.12em;line-height:1.75}
+${s} blockquote::before{content:"\\201C";display:block;font-size:2.6em;line-height:1;height:.55em;opacity:.35;font-family:Georgia,serif}
+${s} blockquote p{text-align:center}
+${s} .meta{color:${t.soft};margin:-.4em 0 1.4em}
+${s} .titlepage .tp-title, ${s} .titlepage .tp-sub, ${s} .titlepage .tp-author{text-align:left}
+${s} .titlepage .tp-title{font-size:2.3em;font-weight:800;letter-spacing:-.03em}
+${s} .titlepage .tp-author{letter-spacing:0;font-weight:700;color:${t.ink}}
+` : ""}`;
 }
 
 /* 표지 그림(SVG). 서재·읽기 화면·EPUB이 같은 표지를 씀 */
@@ -325,6 +374,7 @@ function coverSVG(book, forEpub){
   else if (t.cover === "band") deco = `<rect x="0" y="640" width="600" height="8" fill="${ac}"/><rect x="0" y="660" width="600" height="2" fill="${ac}" opacity=".6"/>`;
   else if (t.cover === "block") deco = `<rect x="56" y="110" width="90" height="10" fill="${ac}"/>`;
   else if (t.cover === "arch") deco = `<path d="M150 820 V420 a150 150 0 0 1 300 0 V820" fill="none" stroke="${ac}" stroke-width="2" opacity=".8"/><circle cx="300" cy="330" r="26" fill="${ac}" opacity=".85"/>`;
+  if (t.cover === "ribbon") return ribbonCover(book, t);
   const left = t.cover === "block";
   const tx = left ? 56 : 300, anchor = left ? "start" : "middle";
   let ty = t.cover === "arch" ? 470 : t.cover === "band" ? 300 : t.cover === "block" ? 230 : 330;
@@ -334,6 +384,45 @@ function coverSVG(book, forEpub){
   const auth = `<text x="${tx}" y="${t.cover === "band" ? 730 : 800}" text-anchor="${anchor}" font-size="34" letter-spacing="4" fill="${ac}" font-family="${esc(fontF)}">${esc(book.author || "")}</text>`;
   const ns = forEpub ? ' xmlns="http://www.w3.org/2000/svg"' : ' xmlns="http://www.w3.org/2000/svg"';
   return `<svg${ns} viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"><rect width="${W}" height="${H}" fill="${bg}"/><rect width="14" height="${H}" fill="#000" opacity=".12"/>${deco}${titleSvg}${sub}${auth}</svg>`;
+}
+/* 유리 리본 그림: 겹친 반투명 띠 세 겹 */
+function ribbonArt(color, idp){
+  const id = "rb" + idp + color.replace(/[^0-9a-f]/gi, "");
+  return `<defs>
+    <linearGradient id="${id}a" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#bfe0ff" stop-opacity=".7"/><stop offset="1" stop-color="#e9ecff" stop-opacity=".5"/></linearGradient>
+    <linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="#a9b2ff" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="${id}c" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="${color}"/><stop offset=".55" stop-color="${color}" stop-opacity=".85"/><stop offset="1" stop-color="#7ab8ff"/></linearGradient>
+    <linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#dfe4ff"/></linearGradient>
+  </defs>
+  <rect x="0" y="700" width="600" height="200" fill="url(#${id}f)"/>
+  <path d="M-20 900 C60 640 160 440 300 430 C420 420 520 470 620 520 L620 560 C520 510 420 470 310 480 C190 492 110 640 40 900Z" fill="url(#${id}a)"/>
+  <path d="M60 900 C150 700 260 560 400 520 C480 498 560 490 620 492 L620 532 C560 532 480 542 410 568 C290 612 200 740 140 900Z" fill="url(#${id}b)"/>
+  <path d="M0 900 C120 760 280 650 430 610 C500 592 570 585 620 586 L620 700 C540 700 460 722 380 762 C280 812 200 862 160 900Z" fill="url(#${id}c)"/>
+  <path d="M0 900 C120 760 280 650 430 610 C500 592 570 585 620 586" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2.5"/>
+  <path d="M-20 900 C60 640 160 440 300 430 C420 420 520 470 620 520" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="2"/>`;
+}
+function ribbonCover(book, t){
+  const ac = book.coverColor && !isLight(book.coverColor) ? book.coverColor : "#1c3fc4";
+  const F = "Pretendard, Noto Sans KR, sans-serif", ink = "#141a2e";
+  // 글자 폭 어림: 한글 1, 빈칸 .3, 그 밖 .6 (글자 크기 배수)
+  const em = str => [...str].reduce((a, c) => a + (/[\s]/.test(c) ? .3 : /[가-힣ㄱ-ㅎ一-龥]/.test(c) ? 1 : .6), 0);
+  const title = String(book.title || "제목 없음").trim();
+  let lines = [title];
+  if (em(title) > 8){
+    lines = []; let cur = "";
+    for (const w of title.split(/\s+/)){ const t2 = cur ? cur + " " + w : w; if (cur && em(t2) > 6.5){ lines.push(cur); cur = w; } else cur = t2; }
+    if (cur) lines.push(cur);
+    lines = lines.slice(0, 4);
+  }
+  const fsz = Math.round(Math.min(lines.length > 1 ? 80 : 92, 500 / Math.max(...lines.map(em))));
+  let y = (book.series ? 150 : 110) + fsz * 0.85, out = "";
+  if (book.series) out += `<circle cx="62" cy="102" r="7" fill="${ac}"/><text x="80" y="111" font-size="24" font-weight="700" fill="${ac}" font-family="${F}">${esc(book.series)}</text>`;
+  lines.forEach((l, i) => { y += i ? fsz * 1.12 : 0; out += `<text x="54" y="${y}" font-size="${fsz}" font-weight="800" letter-spacing="-3" fill="${ink}" font-family="${F}">${esc(l)}</text>`; });
+  y += 70;
+  if (book.subtitle) wrapTitle(book.subtitle, 20).slice(0, 2).forEach(l => { out += `<text x="56" y="${y}" font-size="28" fill="#2b3344" font-family="${F}">${esc(l)}</text>`; y += 40; });
+  if (book.author) out += `<text x="56" y="${y + 40}" font-size="26" font-weight="700" fill="${ink}" font-family="${F}">${esc(book.author)} 지음</text>`;
+  const mark = `<text x="420" y="850" font-size="24" font-weight="800" font-style="italic" fill="${ink}" font-family="${F}">///</text><text x="466" y="850" font-size="22" font-weight="700" fill="${ink}" font-family="${F}">북이음</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" preserveAspectRatio="xMidYMid meet"><rect width="600" height="900" fill="#ffffff"/>${ribbonArt(ac, "c")}${out}${mark}</svg>`;
 }
 function isLight(hex){
   const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
@@ -662,14 +751,34 @@ function finish(blocks, fileStem){
 }
 
 /* ═════════ 4. 블록 → 책 HTML ═════════ */
-function blocksToHTML(blocks, forEpub){
-  let html = "", list = false, no = 0;
+/* 장 제목에서 번호를 읽음: "제3장 …", "2부 …", "1. …" */
+function chapterInfo(text, seq){
+  if (NAMED.test(text.trim())) return { named: true, label: text.trim(), title: text };
+  const m = text.match(/^(?:제\s*)?(\d{1,3})\s*(장|부|편|화)?\s*[.:)]?\s+(.+)$/);
+  if (m && (m[2] || /^\d{1,3}[.)]/.test(text))) return { no: +m[1], unit: m[2] || "장", title: m[3] };
+  return { no: seq, unit: "장", title: text };
+}
+const two = n => String(n).padStart(2, "0");
+function blocksToHTML(blocks, forEpub, ed, accent){
+  let html = "", list = false, no = 0, hid = 0;
   const close = () => { if (list){ html += "</ul>"; list = false; } };
-  for (const b of blocks){
+  for (let i = 0; i < blocks.length; i++){
+    const b = blocks[i];
     if (b.k === "li"){ if (!list){ html += "<ul>"; list = true; } html += `<li>${esc(b.x)}</li>`; continue; }
     close();
-    if (b.k === "h1"){ no++; html += `<h1${forEpub ? "" : ' class="chap"'} data-no="${no}">${esc(b.x)}</h1>`; }
-    else if (b.k === "h2") html += `<h2>${esc(b.x)}</h2>`;
+    const id = forEpub ? "" : ` id="h${++hid}"`;
+    if (b.k === "h1"){
+      const ci = chapterInfo(b.x, no + 1);
+      if (!ci.named) no = ci.no;
+      const label = ci.named ? ci.label : two(ci.no) + ci.unit;
+      if (ed && !ci.named){
+        const next = blocks[i + 1];
+        const epi = next && (next.k === "quote" || next.k === "meta") ? (i++, next.x) : "";
+        const art = forEpub ? "" : `<div class="art"><svg viewBox="0 400 600 500" preserveAspectRatio="xMidYMax slice">${ribbonArt(accent || "#1c3fc4", "o" + no)}</svg></div>`;
+        html += `<section class="opener${forEpub ? "" : " chap"}"><p class="num">${two(ci.no)}<i></i></p><h1${id} data-label="${esc(label)}" data-title="${esc(b.x)}">${esc(ci.title)}</h1>${epi ? `<p class="epi">${esc(epi)}</p>` : ""}${art}</section>`;
+      } else html += `<h1${forEpub ? "" : ' class="chap"'}${id} data-label="${esc(label)}" data-title="${esc(b.x)}">${esc(b.x)}</h1>`;
+    }
+    else if (b.k === "h2") html += `<h2${id}>${esc(b.x)}</h2>`;
     else if (b.k === "h3") html += `<h3>${esc(b.x)}</h3>`;
     else if (b.k === "quote") html += `<blockquote><p>${esc(b.x)}</p></blockquote>`;
     else if (b.k === "meta") html += `<p class="meta">${esc(b.x)}</p>`;
@@ -681,10 +790,17 @@ function blocksToHTML(blocks, forEpub){
   return html;
 }
 
+function colophonHTML(book, forEpub){
+  const d = new Date(book.created || Date.now());
+  const date = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
+  const row = (k, v) => v ? `<p class="cl"><b>${k}</b><span>${esc(v)}</span></p>` : "";
+  return `<${forEpub ? "section" : "div"} class="colophon"${forEpub ? ' epub:type="colophon"' : ""}><p class="cl-title">${esc(book.title)}</p>${row("지은이", book.author)}${row("만든 곳", "북이음 Book-Ieum")}${row("만든 날", date)}${row("판본", "전자책")}</${forEpub ? "section" : "div"}>`;
+}
+
 /* ═════════ 5. 전자책(EPUB 3) 만들기 ═════════ */
 async function makeEpub(book){
   await need("jszip");
-  const t = theme(book.theme);
+  const t = bookTheme(book);
   const zip = new JSZip();
   zip.file("mimetype", "application/epub+zip", { compression:"STORE" });
   zip.file("META-INF/container.xml", `<?xml version="1.0" encoding="UTF-8"?>
@@ -721,6 +837,12 @@ h1,h2,h3{page-break-after:avoid;break-after:avoid}
 section.cover{margin:0;padding:0;text-align:center;height:100vh}
 section.cover svg{height:96vh;max-width:100%}
 section.titlepage{padding-top:30%}
+section.opener{page-break-after:always;break-after:page;padding-top:12%}
+nav#toc ol{list-style:none;padding:0;margin:0}
+nav#toc li{padding:.5em 0;border-top:1px solid rgba(128,128,128,.25)}
+nav#toc li li{border:0;padding:.15em 0 .15em 1.2em;font-size:.92em}
+nav#toc a{text-decoration:none;color:inherit}
+nav#toc .lb{display:inline-block;min-width:3.6em;font-size:.8em;font-weight:700}
 ` + themeCSS(t, "body", t.big ? 21 : 17).replace(/font-size:\d+px/, "font-size:" + (t.big ? "1.2em" : "1em"));
   zip.file("OEBPS/style.css", css);
   const page = (title, body, prefix = "../") => `<?xml version="1.0" encoding="UTF-8"?>
@@ -731,17 +853,20 @@ section.titlepage{padding-top:30%}
   zip.file("OEBPS/images/cover.svg", `<?xml version="1.0" encoding="UTF-8"?>\n` + coverSVG(book, true));
   zip.file("OEBPS/text/cover.xhtml", page(book.title, `<section class="cover" epub:type="cover"><img src="../images/cover.svg" alt="${esc(book.title)}" style="height:96vh;max-width:100%"/></section>`));
   zip.file("OEBPS/text/title.xhtml", page(book.title, `<section class="titlepage" epub:type="titlepage"><p class="tp-title">${esc(book.title)}</p>${book.subtitle ? `<p class="tp-sub">${esc(book.subtitle)}</p>` : ""}<p class="tp-author">${esc(book.author || "")}</p></section>`));
-  chapters.forEach((c, i) => zip.file(`OEBPS/text/ch${String(i + 1).padStart(3, "0")}.xhtml`, page(c.title || book.title, `<section epub:type="chapter">${blocksToHTML(c.blocks, true)}</section>`)));
+  chapters.forEach((c, i) => zip.file(`OEBPS/text/ch${String(i + 1).padStart(3, "0")}.xhtml`, page(c.title || book.title, `<section epub:type="chapter">${blocksToHTML(c.blocks, true, t.editorial, t.accent)}</section>`)));
   // 차례
-  let navItems = "";
+  let navItems = "", seq = 0;
   chapters.forEach((c, i) => {
     const subs = c.blocks.filter(b => b.k === "h2");
     if (!c.title && !subs.length) return;
     const href = `text/ch${String(i + 1).padStart(3, "0")}.xhtml`;
-    navItems += `<li><a href="${href}">${esc(c.title || (i ? "이어서" : "시작"))}</a></li>`;
+    let lb = "";
+    if (c.title){ const ci = chapterInfo(c.title, seq + 1); if (!ci.named){ seq = ci.no; lb = two(ci.no) + ci.unit; } }
+    navItems += `<li><a href="${href}">${lb ? `<span class="lb" style="color:${t.accent}">${lb}</span> ` : ""}${esc(c.title || (i ? "이어서" : "시작"))}</a></li>`;
   });
   if (!navItems) navItems = `<li><a href="text/ch001.xhtml">${esc(book.title)}</a></li>`;
   zip.file("OEBPS/nav.xhtml", page("차례", `<nav epub:type="toc" id="toc"><h1>차례</h1><ol>${navItems}</ol></nav><nav epub:type="landmarks" hidden="hidden"><ol><li><a epub:type="cover" href="text/cover.xhtml">표지</a></li><li><a epub:type="bodymatter" href="text/ch001.xhtml">본문</a></li></ol></nav>`, ""));
+  zip.file("OEBPS/text/colophon.xhtml", page("책 정보", colophonHTML(book, true)));
   const id = book.id;
   const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
   const manifest = [
@@ -750,10 +875,11 @@ section.titlepage{padding-top:30%}
     `<item id="cover-img" href="images/cover.svg" media-type="image/svg+xml" properties="cover-image"/>`,
     `<item id="cover" href="text/cover.xhtml" media-type="application/xhtml+xml"/>`,
     `<item id="title" href="text/title.xhtml" media-type="application/xhtml+xml"/>`,
+    `<item id="colophon" href="text/colophon.xhtml" media-type="application/xhtml+xml"/>`,
     ...chapters.map((c, i) => `<item id="ch${i + 1}" href="text/ch${String(i + 1).padStart(3, "0")}.xhtml" media-type="application/xhtml+xml"/>`),
     ...images.map((m, i) => `<item id="img${i + 1}" href="${m.name}" media-type="${m.type}"/>`),
   ].join("\n    ");
-  const spine = [`<itemref idref="cover" linear="yes"/>`, `<itemref idref="title"/>`, `<itemref idref="nav"/>`, ...chapters.map((c, i) => `<itemref idref="ch${i + 1}"/>`)].join("\n    ");
+  const spine = [`<itemref idref="cover" linear="yes"/>`, `<itemref idref="title"/>`, `<itemref idref="nav"/>`, ...chapters.map((c, i) => `<itemref idref="ch${i + 1}"/>`), `<itemref idref="colophon"/>`].join("\n    ");
   zip.file("OEBPS/content.opf", `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="ko">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -911,7 +1037,7 @@ async function newBook(file){
     busy(false);
     const book = { id: uid(), owner: state.user.id, created: Date.now(), source: file.name,
       title: doc.title, author: doc.author || (state.user.user_metadata && (state.user.user_metadata.name || state.user.user_metadata.display_name)) || "", subtitle: doc.subtitle,
-      blocks: doc.blocks, theme: "classic", coverColor: COVER_COLORS[0], size: "normal" };
+      blocks: doc.blocks, theme: "margin", coverColor: COVER_COLORS[0], size: "normal" };
     pickDesign(book, true);
   } catch (e){ busy(false); console.error(e); alert(e.message || String(e)); }
 }
@@ -930,9 +1056,10 @@ function pickDesign(book, isNew){
           <label class="field"><span>지은이</span><input id="d-author" value="${esc(draft.author)}"></label>
           <label class="field"><span>부제 (없으면 비워 두기)</span><input id="d-sub" value="${esc(draft.subtitle || "")}"></label>
         </div>
+        <label class="field"><span>표지 윗글 — 시리즈 이름 등 (선택, 「여백」 표지에 나옴)</span><input id="d-series" value="${esc(draft.series || "")}" placeholder="예: 설교 모음 01"></label>
         <div class="label">책 모양</div>
         <div class="themes">${THEMES.map(t => `<button class="th" data-t="${t.id}">
-          <div class="sw" style="background:${t.paper};color:${t.ink};font-family:${t.body}"><div class="t" style="font-family:${t.head};text-align:${t.chap === "center" ? "center" : "left"}">제1장</div><div style="width:${t.chap === "center" ? "30%" : "24%"};height:2px;background:${t.accent};margin:${t.chap === "center" ? "0 auto 8px" : "0 0 8px"}"></div><div class="l" style="background:${t.ink}"></div><div class="l" style="background:${t.ink};width:92%"></div><div class="l" style="background:${t.ink};width:96%"></div><div class="l" style="background:${t.ink};width:70%"></div></div>
+          <div class="sw" style="background:${t.paper};color:${t.ink};font-family:${t.body}">${t.editorial ? `<div style="font-family:${t.head};font-size:30px;font-weight:800;color:${t.accent};line-height:1;letter-spacing:-1px;margin:2px 0 6px">01<span style="display:inline-block;width:5px;height:5px;background:${t.accent};opacity:.45;margin-left:2px"></span></div>` : `<div class="t" style="font-family:${t.head};text-align:${t.chap === "center" ? "center" : "left"}">제1장</div>`}<div style="width:${t.chap === "center" ? "30%" : "24%"};height:2px;background:${t.accent};margin:${t.chap === "center" ? "0 auto 8px" : "0 0 8px"}"></div><div class="l" style="background:${t.ink}"></div><div class="l" style="background:${t.ink};width:92%"></div><div class="l" style="background:${t.ink};width:96%"></div><div class="l" style="background:${t.ink};width:70%"></div></div>
           <b>${t.name}</b><small>${t.desc}</small></button>`).join("")}</div>
         <div class="label">표지 색</div>
         <div class="dots">${COVER_COLORS.map(c => `<button class="dot" data-c="${c}" style="background:${c}" aria-label="표지 색 ${c}"></button>`).join("")}</div>
@@ -952,14 +1079,15 @@ function pickDesign(book, isNew){
     draft.title = $("#d-title", m).value.trim() || "제목 없음";
     draft.author = $("#d-author", m).value.trim();
     draft.subtitle = $("#d-sub", m).value.trim();
+    draft.series = $("#d-series", m).value.trim();
     m.querySelectorAll(".th").forEach(b => b.classList.toggle("on", b.dataset.t === draft.theme));
     m.querySelectorAll(".dot").forEach(b => b.classList.toggle("on", b.dataset.c === draft.coverColor));
     m.querySelectorAll(".chip").forEach(b => b.classList.toggle("on", b.dataset.s === draft.size));
-    const t = theme(draft.theme);
+    const t = bookTheme(draft);
     const firstH = draft.blocks.findIndex(b => b.k === "h1");
     const sample = draft.blocks.slice(Math.max(0, firstH), Math.max(0, firstH) + 6).map(b => b.k === "img" ? { k:"p", x:"[그림]" } : b);
     $("#theme-css").textContent = themeCSS(t, ".pv-page", sizePx(draft));
-    $("#pv", m).innerHTML = `<div class="pv-cover">${coverSVG(draft)}</div><div class="pv-page">${blocksToHTML(sample).replace(' class="chap"', "")}</div>`;
+    $("#pv", m).innerHTML = `<div class="pv-cover">${coverSVG(draft)}</div><div class="pv-page">${blocksToHTML(sample, false, t.editorial, t.accent).replace(/ class="chap"/g, "").replace(/opener chap/g, "opener")}</div>`;
     const h1 = $("#pv h1", m); if (h1) h1.style.marginTop = "0";
   };
   m.addEventListener("click", e => {
@@ -968,7 +1096,7 @@ function pickDesign(book, isNew){
     else if (b.dataset.c){ draft.coverColor = b.dataset.c; render(); }
     else if (b.dataset.s){ draft.size = b.dataset.s; render(); }
   });
-  ["#d-title", "#d-author", "#d-sub"].forEach(s => $(s, m).addEventListener("input", render));
+  ["#d-title", "#d-author", "#d-sub", "#d-series"].forEach(s => $(s, m).addEventListener("input", render));
   const close = () => { m.remove(); $("#theme-css").textContent = ""; };
   $(".x", m).onclick = close; $("#d-cancel", m).onclick = close;
   $("#d-ok", m).onclick = async () => {
@@ -984,7 +1112,7 @@ const sizePx = b => Math.round(SIZES[b.size || "normal"] * (theme(b.theme).big ?
 /* ── 읽기 화면 ──
    CSS 다단(column)으로 글을 쪽 크기로 흘려 넣고, 한 쪽(또는 두 쪽)씩 옆으로 넘깁니다 */
 function openReader(book){
-  const t = theme(book.theme);
+  let t = bookTheme(book);
   document.title = book.title + " · 북이음";
   app.innerHTML = `
   <div id="reader" class="${t.dark ? "dark" : ""}">
@@ -1005,11 +1133,21 @@ function openReader(book){
   const R = { book, page: 0, pages: 1, per: 1, step: 0, heads: [] };
   const flow = $("#flow"), sheet = $("#sheet"), clip = $("#clip"), stage = $("#stage");
   $("#theme-css").textContent = themeCSS(t, ".bk", sizePx(book));
-  flow.innerHTML = `<div class="cover">${coverSVG(book)}</div>
+  function fill(){
+    flow.innerHTML = `<div class="cover">${coverSVG(book)}</div>
     <div class="titlepage"><p class="tp-title">${esc(book.title)}</p>${book.subtitle ? `<p class="tp-sub">${esc(book.subtitle)}</p>` : ""}<p class="tp-author">${esc(book.author || "")}</p></div>
-    ${blocksToHTML(book.blocks)}`;
-  // 첫 장이 표지 다음에 오면 또 쪽을 넘기지 않게
-  const firstChap = flow.querySelector(".titlepage + .chap"); if (firstChap) firstChap.classList.remove("chap");
+    <div class="tocpage"></div>
+    ${blocksToHTML(book.blocks, false, t.editorial, t.accent)}
+    ${colophonHTML(book)}`;
+    // 차례 쪽: 장(h1)과 소제목(h2)
+    const hs = [...flow.querySelectorAll("h1,h2")];
+    const toc = flow.querySelector(".tocpage");
+    if (hs.filter(h => h.tagName === "H1").length < 2 && hs.length < 3) toc.remove();
+    else toc.innerHTML = `<p class="toc-title">차례</p>` + hs.map(h => h.tagName === "H1"
+      ? `<p class="toc-row" data-h="${h.id}"><span class="lb">${esc(h.dataset.label.length > 5 ? "" : h.dataset.label)}</span><span class="tt">${esc(h.dataset.label.length > 5 ? h.dataset.title : h.textContent)}</span><span class="pg"></span></p>`
+      : `<p class="toc-row sub" data-h="${h.id}"><span class="lb"></span><span class="tt">${esc(h.textContent)}</span><span class="pg"></span></p>`).join("");
+  }
+  fill();
   sheet.style.background = t.paper; sheet.style.color = t.ink;
 
   function layout(keepFrac){
@@ -1022,7 +1160,7 @@ function openReader(book){
     if (!spread && W < 600) pageW = W - 12;
     pageW = Math.floor(pageW);
     const mx = Math.round(Math.max(20, Math.min(56, pageW * (W < 600 ? 0.07 : 0.1))));
-    const mt = Math.round(Math.max(34, pageH * 0.075)), mb = Math.round(Math.max(40, pageH * 0.085));
+    const mt = Math.round(Math.max(t.editorial ? 56 : 34, pageH * (t.editorial ? 0.115 : 0.075))), mb = Math.round(Math.max(40, pageH * (t.editorial ? 0.1 : 0.085)));
     const colW = pageW - mx * 2, colH = pageH - mt - mb;
     sheet.style.width = pageW * R.per + "px"; sheet.style.height = pageH + "px";
     sheet.classList.toggle("spread", spread);
@@ -1038,27 +1176,52 @@ function openReader(book){
     const total = Math.max(1, Math.round((flow.scrollWidth + mx * 2) / R.step));
     R.pages = total + (total % R.per);
     // 쪽 번호·머리글 자리
-    $("#fo-l").style.cssText = `left:0;width:${pageW}px;text-align:center;bottom:${Math.round(mb * 0.38)}px`;
-    $("#fo-r").style.cssText = `left:${pageW}px;width:${pageW}px;text-align:center;bottom:${Math.round(mb * 0.38)}px;${spread ? "" : "display:none"}`;
-    $("#rh-l").style.cssText = `left:${mx}px;width:${colW}px;top:${Math.round(mt * 0.4)}px;text-align:left`;
-    $("#rh-r").style.cssText = `left:${pageW + mx}px;width:${colW}px;top:${Math.round(mt * 0.4)}px;text-align:right;${spread ? "" : "display:none"}`;
+    const ed = !!t.editorial;
+    ["#fo-l", "#fo-r", "#rh-l", "#rh-r"].forEach(s => $(s).classList.toggle("ed", ed));
+    sheet.style.setProperty("--edac", t.accent); sheet.style.setProperty("--edsoft", t.soft);
+    sheet.style.setProperty("--edline", t.dark ? "rgba(255,255,255,.15)" : "#dde1ea");
+    const fb = Math.round(mb * (ed ? 0.42 : 0.38));
+    $("#fo-l").style.cssText = ed ? `left:${mx}px;width:${colW}px;bottom:${fb}px` : `left:0;width:${pageW}px;text-align:center;bottom:${fb}px`;
+    $("#fo-r").style.cssText = (ed ? `left:${pageW + mx}px;width:${colW}px;bottom:${fb}px;` : `left:${pageW}px;width:${pageW}px;text-align:center;bottom:${fb}px;`) + (spread ? "" : "display:none");
+    $("#rh-l").style.cssText = `left:${mx}px;width:${colW}px;top:${Math.round(mt * (ed ? 0.3 : 0.4))}px;text-align:left`;
+    $("#rh-r").style.cssText = `left:${pageW + mx}px;width:${colW}px;top:${Math.round(mt * (ed ? 0.3 : 0.4))}px;text-align:right;${spread ? "" : "display:none"}`;
     // 장 제목이 몇 쪽에 있는지
     const base = flow.getBoundingClientRect().left;
-    R.heads = [...flow.querySelectorAll("h1,h2")].map(h => ({ el: h, lvl: h.tagName === "H1" ? 1 : 2, text: h.textContent, page: Math.floor((h.getBoundingClientRect().left - base + 2) / R.step) }));
+    const pageOf = el => Math.floor((el.getBoundingClientRect().left - base + 2) / R.step);
+    R.heads = [...flow.querySelectorAll("h1,h2")].filter(h => !h.closest(".tocpage")).map(h => ({ el: h, lvl: h.tagName === "H1" ? 1 : 2, text: h.dataset.title || h.textContent, label: h.dataset.label || "", page: pageOf(h), opener: !!h.closest(".opener") }));
+    R.marks = [];
+    const tp = flow.querySelector(".tocpage"); if (tp) R.marks.push({ page: pageOf(tp), until: tp.nextElementSibling ? pageOf(tp.nextElementSibling) - 1 : pageOf(tp), label: "차례" });
+    const cp = flow.querySelector(".colophon"); if (cp) R.marks.push({ page: pageOf(cp), label: "책 정보", end: true });
+    // 차례 쪽에 쪽 번호 채우기
+    flow.querySelectorAll(".toc-row").forEach(r => { const h = R.heads.find(x => x.el.id === r.dataset.h); r.querySelector(".pg").textContent = h ? two(Math.max(1, h.page - 1)) : ""; });
     const sl = $("#r-slider"); sl.max = R.pages - 1; sl.step = R.per;
     go(Math.round(frac * (R.pages - 1)), true);
   }
-  function chapterAt(p){ let c = ""; for (const h of R.heads) if (h.lvl === 1 && h.page <= p) c = h.text; return c; }
+  function chapterAt(p, wantLabel){
+    let c = "", l = "", at = -1;
+    for (const h of R.heads) if (h.lvl === 1 && h.page <= p && h.page >= at){ c = h.text; l = h.label; at = h.page; }
+    for (const m of R.marks || []) if (m.page <= p && m.page >= at && (m.end || at < 0) && (m.until === undefined || p <= m.until)){ c = m.label; l = m.label; at = m.page; }
+    return wantLabel ? l : c;
+  }
   function go(p, quiet){
     p = Math.max(0, Math.min(R.pages - 1, p));
     p -= p % R.per;
     R.page = p;
     flow.style.transform = `translateX(${-p * R.step}px)`;
     const label = n => n >= 2 ? String(n - 1) : "";  // 표지·속표지에는 번호 없음
-    $("#fo-l").textContent = label(p); $("#fo-r").textContent = R.per === 2 && p + 1 < R.pages ? label(p + 1) : "";
     const isOpener = n => n < 2 || R.heads.some(h => h.lvl === 1 && h.page === n);
-    $("#rh-l").textContent = isOpener(p) ? "" : (R.per === 2 ? book.title : chapterAt(p) || book.title);
-    $("#rh-r").textContent = R.per === 2 && !isOpener(p + 1) ? (chapterAt(p + 1) || "") : "";
+    if (t.editorial){
+      // 여백 모양: 위 = 장 이름표(파랑) + 책 제목, 아래 = 지은이 + 쪽 번호(파랑)
+      const bigOpener = n => n < 2 || R.heads.some(h => h.opener && h.page === n);
+      const head = n => n >= R.pages || bigOpener(n) ? "" : `<b>${esc(chapterAt(n, true) || "")}</b><span>${esc(book.title)}</span>`;
+      const foot = n => n >= R.pages || bigOpener(n) ? "" : `<span>${esc(book.author || "")}</span><b>${two(n - 1)}</b>`;
+      $("#rh-l").innerHTML = head(p); $("#fo-l").innerHTML = foot(p);
+      $("#rh-r").innerHTML = R.per === 2 ? head(p + 1) : ""; $("#fo-r").innerHTML = R.per === 2 ? foot(p + 1) : "";
+    } else {
+      $("#fo-l").textContent = label(p); $("#fo-r").textContent = R.per === 2 && p + 1 < R.pages ? label(p + 1) : "";
+      $("#rh-l").textContent = isOpener(p) ? "" : (R.per === 2 ? book.title : chapterAt(p) || book.title);
+      $("#rh-r").textContent = R.per === 2 && !isOpener(p + 1) ? (chapterAt(p + 1) || "") : "";
+    }
     $("#r-slider").value = p;
     $("#r-at").textContent = `${Math.min(R.pages, p + R.per)} / ${R.pages}쪽`;
     $("#r-left").textContent = Math.round((p + R.per) / R.pages * 100) + "%";
@@ -1116,12 +1279,11 @@ function openReader(book){
     });
   };
   function restyle(){
-    const nt = theme(book.theme), frac = R.pages > 1 ? R.page / (R.pages - 1) : 0;
+    const nt = bookTheme(book); const frac = R.pages > 1 ? R.page / (R.pages - 1) : 0;
     $("#theme-css").textContent = themeCSS(nt, ".bk", sizePx(book));
     sheet.style.background = nt.paper; sheet.style.color = nt.ink;
     $("#reader").classList.toggle("dark", !!nt.dark);
-    flow.querySelector(".cover").innerHTML = coverSVG(book);
-    layout(frac); DB.put(book);
+    t = nt; fill(); layout(frac); DB.put(book);
   }
   $("#r-design").onclick = () => { leave(); pickDesign(book, false); };
   $("#r-epub").onclick = async () => {
