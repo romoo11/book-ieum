@@ -127,6 +127,13 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 13px;font-size:13px;color:var(--ink)}
 .chip.on{background:var(--ink-deep);border-color:var(--ink-deep);color:#fff}
 .dots{display:flex;gap:9px;flex-wrap:wrap}
+.photo-box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.photo-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.photo-thumb{width:52px;height:52px;border-radius:8px;object-fit:cover;border:1px solid var(--line)}
+.photo-opts{margin-top:12px;display:grid;gap:10px}
+.photo-opts .row{margin:0;flex-wrap:wrap}
+.photo-opts .row > span{font-size:13px;color:var(--muted);min-width:64px}
+.photo-opts input[type=range]{flex:1;accent-color:var(--accent);min-width:120px}
 .dot{width:30px;height:30px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
 .dot.on{box-shadow:0 0 0 2px var(--accent)}
 .preview{position:sticky;top:0}
@@ -222,7 +229,7 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 /* 설교이음과 같은 가입 서버를 씁니다(교회이음 교인 명단과는 따로입니다). */
 const SUPABASE_URL = "https://bnfjpkbpjbkuaidysclq.supabase.co";
 const SUPABASE_KEY = "sb_publishable_yeMSSGWEb8G_SebUwf4r1Q_swsWOKW0";
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.3.0";
 
 const LIB = {
   jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
@@ -373,6 +380,7 @@ ${s} .titlepage .tp-author{letter-spacing:0;font-weight:700;color:${t.ink}}
 /* 표지 그림(SVG). 서재·읽기 화면·EPUB이 같은 표지를 씀 */
 function coverSVG(book, forEpub){
   const t = theme(book.theme);
+  if (book.coverPhoto) return photoCover(book, t);
   const bg = book.coverColor || COVER_COLORS[0];
   const light = isLight(bg);
   const fg = light ? "#22252b" : "#ffffff";
@@ -416,16 +424,7 @@ function ribbonArt(color, idp){
 function ribbonCover(book, t){
   const ac = book.coverColor && !isLight(book.coverColor) ? book.coverColor : "#1c3fc4";
   const F = "Pretendard, Noto Sans KR, sans-serif", ink = "#141a2e";
-  // 글자 폭 어림: 한글 1, 빈칸 .3, 그 밖 .6 (글자 크기 배수)
-  const em = str => [...str].reduce((a, c) => a + (/[\s]/.test(c) ? .3 : /[가-힣ㄱ-ㅎ一-龥]/.test(c) ? 1 : .6), 0);
-  const title = String(book.title || "제목 없음").trim();
-  let lines = [title];
-  if (em(title) > 8){
-    lines = []; let cur = "";
-    for (const w of title.split(/\s+/)){ const t2 = cur ? cur + " " + w : w; if (cur && em(t2) > 6.5){ lines.push(cur); cur = w; } else cur = t2; }
-    if (cur) lines.push(cur);
-    lines = lines.slice(0, 4);
-  }
+  const lines = fitLines(book.title || "제목 없음");
   const fsz = Math.round(Math.min(lines.length > 1 ? 80 : 92, 500 / Math.max(...lines.map(em))));
   let y = (book.series ? 150 : 110) + fsz * 0.85, out = "";
   if (book.series) out += `<circle cx="62" cy="102" r="7" fill="${ac}"/><text x="80" y="111" font-size="24" font-weight="700" fill="${ac}" font-family="${F}">${esc(book.series)}</text>`;
@@ -435,6 +434,65 @@ function ribbonCover(book, t){
   if (book.author) out += `<text x="56" y="${y + 40}" font-size="26" font-weight="700" fill="${ink}" font-family="${F}">${esc(book.author)} 지음</text>`;
   const mark = `<text x="420" y="850" font-size="24" font-weight="800" font-style="italic" fill="${ink}" font-family="${F}">///</text><text x="466" y="850" font-size="22" font-weight="700" fill="${ink}" font-family="${F}">북이음</text>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" preserveAspectRatio="xMidYMid meet"><rect width="600" height="900" fill="#ffffff"/>${ribbonArt(ac, "c")}${out}${mark}</svg>`;
+}
+/* 글자 폭 어림: 한글 1, 빈칸 .3, 그 밖 .6 (글자 크기 배수) */
+const em = str => [...str].reduce((a, c) => a + (/[\s]/.test(c) ? .3 : /[가-힣ㄱ-ㅎ一-龥]/.test(c) ? 1 : .6), 0);
+/* 표지 제목 줄 나누기: 한 줄에 들어가면 그대로, 길면 낱말 단위로 */
+function fitLines(title, one = 8, each = 6.5){
+  title = String(title).trim();
+  if (em(title) <= one) return [title];
+  const lines = []; let cur = "";
+  for (const w of title.split(/\s+/)){ const t2 = cur ? cur + " " + w : w; if (cur && em(t2) > each){ lines.push(cur); cur = w; } else cur = t2; }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 4);
+}
+/* 내 사진 표지
+   full: 사진을 가득 채우고 아래쪽을 어둡게 해 흰 글자를 얹음
+   top : 위쪽은 사진, 아래쪽은 종이 색 바탕에 제목 */
+function photoCover(book, t){
+  const W = 600, H = 900, F = esc(t.head.replace(/'/g, ""));
+  const pos = { top:"xMidYMin", mid:"xMidYMid", bottom:"xMidYMax" }[book.photoPos || "mid"] + " slice";
+  const dim = Math.max(0, Math.min(85, book.photoDim ?? 45)) / 100;
+  const ac = book.coverColor || "#1c3fc4";
+  const lines = fitLines(book.title || "제목 없음");
+  const fsz = Math.round(Math.min(lines.length > 1 ? 68 : 76, 500 / Math.max(...lines.map(em))));
+  const img = (h) => `<image href="${book.coverPhoto}" xlink:href="${book.coverPhoto}" x="0" y="0" width="${W}" height="${h}" preserveAspectRatio="${pos}"/>`;
+  let out = "";
+  if ((book.photoLayout || "full") === "top"){
+    const ph = 540;
+    out += `<rect width="${W}" height="${H}" fill="${t.dark ? "#1c2230" : "#ffffff"}"/>${img(ph)}<rect x="0" y="${ph}" width="${W}" height="8" fill="${ac}"/>`;
+    const ink = t.dark ? "#f2f4f8" : "#141a2e";
+    let y = ph + 56 + fsz * 0.8;
+    if (book.series) out += `<text x="48" y="${ph + 50}" font-size="22" font-weight="700" fill="${ac}" font-family="${F}">${esc(book.series)}</text>`, y += 18;
+    const ls = lines.slice(0, 2), fz = Math.round(Math.min(ls.length > 1 ? 54 : 64, 500 / Math.max(...ls.map(em))));
+    ls.forEach((l, i) => out += `<text x="48" y="${y + i * fz * 1.15}" font-size="${fz}" font-weight="800" fill="${ink}" font-family="${F}">${esc(l)}</text>`);
+    y += (ls.length - 1) * fz * 1.15 + 46;
+    if (book.subtitle) out += `<text x="50" y="${y}" font-size="24" fill="${ink}" opacity=".75" font-family="${F}">${esc(wrapTitle(book.subtitle, 22)[0])}</text>`;
+    if (book.author) out += `<text x="${W - 48}" y="${H - 40}" text-anchor="end" font-size="24" font-weight="700" fill="${ink}" font-family="${F}">${esc(book.author)}</text>`;
+  } else {
+    out += `<rect width="${W}" height="${H}" fill="#222"/>${img(H)}
+      <defs><linearGradient id="pd${Math.round(dim * 100)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="${(dim * 0.35).toFixed(2)}"/><stop offset=".45" stop-color="#000" stop-opacity="${(dim * 0.25).toFixed(2)}"/><stop offset="1" stop-color="#000" stop-opacity="${Math.min(0.92, dim * 1.6).toFixed(2)}"/></linearGradient></defs>
+      <rect width="${W}" height="${H}" fill="url(#pd${Math.round(dim * 100)})"/>`;
+    if (book.series) out += `<text x="48" y="80" font-size="24" font-weight="700" fill="#fff" letter-spacing="2" font-family="${F}">${esc(book.series)}</text>`;
+    let y = H - 120 - (book.author ? 40 : 0) - (book.subtitle ? 44 : 0) - (lines.length - 1) * fsz * 1.15;
+    lines.forEach((l, i) => out += `<text x="46" y="${y + i * fsz * 1.15}" font-size="${fsz}" font-weight="800" fill="#fff" font-family="${F}">${esc(l)}</text>`);
+    y += (lines.length - 1) * fsz * 1.15 + 50;
+    if (book.subtitle){ out += `<text x="48" y="${y}" font-size="26" fill="#fff" opacity=".88" font-family="${F}">${esc(wrapTitle(book.subtitle, 22)[0])}</text>`; y += 44; }
+    out += `<rect x="48" y="${y - 4}" width="56" height="4" fill="${isLight(ac) ? "#fff" : ac}"/>`;
+    if (book.author) out += `<text x="48" y="${y + 44}" font-size="26" font-weight="700" fill="#fff" font-family="${F}">${esc(book.author)}</text>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${out}</svg>`;
+}
+/* 사진을 표지에 알맞게 줄임: 긴 쪽 1600픽셀, JPEG */
+async function shrinkPhoto(file){
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("이 사진은 열 수 없습니다. JPG나 PNG 사진을 골라 주세요.")); i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85);
+  } finally { URL.revokeObjectURL(url); }
 }
 function isLight(hex){
   const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
@@ -1084,7 +1142,20 @@ function pickDesign(book, isNew){
         <div class="themes">${THEMES.map(t => `<button class="th" data-t="${t.id}">
           <div class="sw" style="background:${t.paper};color:${t.ink};font-family:${t.body}">${t.editorial ? `<div style="font-family:${t.head};font-size:30px;font-weight:800;color:${t.accent};line-height:1;letter-spacing:-1px;margin:2px 0 6px">01<span style="display:inline-block;width:5px;height:5px;background:${t.accent};opacity:.45;margin-left:2px"></span></div>` : `<div class="t" style="font-family:${t.head};text-align:${t.chap === "center" ? "center" : "left"}">제1장</div>`}<div style="width:${t.chap === "center" ? "30%" : "24%"};height:2px;background:${t.accent};margin:${t.chap === "center" ? "0 auto 8px" : "0 0 8px"}"></div><div class="l" style="background:${t.ink}"></div><div class="l" style="background:${t.ink};width:92%"></div><div class="l" style="background:${t.ink};width:96%"></div><div class="l" style="background:${t.ink};width:70%"></div></div>
           <b>${t.name}</b><small>${t.desc}</small></button>`).join("")}</div>
-        <div class="label">표지 색</div>
+        <div class="label">표지 사진 <small class="muted" style="font-weight:400">— 넣으면 사진 표지가 됩니다 (사진은 이 기기에만 저장)</small></div>
+        <div class="photo-box">
+          <div class="photo-row">
+            <img class="photo-thumb" id="d-thumb" alt="" hidden>
+            <label class="btn" style="cursor:pointer">📷 사진 고르기<input type="file" id="d-photo" accept="image/*" hidden></label>
+            <button class="btn danger" id="d-photo-del" hidden>사진 빼기</button>
+          </div>
+          <div class="photo-opts" id="d-photo-opts" hidden>
+            <div class="row"><span>모양</span><button class="chip" data-pl="full">사진 가득</button><button class="chip" data-pl="top">위 사진 · 아래 제목</button></div>
+            <div class="row"><span>사진 위치</span><button class="chip" data-pp="top">위쪽</button><button class="chip" data-pp="mid">가운데</button><button class="chip" data-pp="bottom">아래쪽</button></div>
+            <div class="row" id="d-dim-row"><span>어둡게</span><input type="range" id="d-dim" min="0" max="85" step="5"></div>
+          </div>
+        </div>
+        <div class="label">표지 색 <small class="muted" style="font-weight:400">— 사진 표지에서는 선 색으로 쓰입니다</small></div>
         <div class="dots">${COVER_COLORS.map(c => `<button class="dot" data-c="${c}" style="background:${c}" aria-label="표지 색 ${c}"></button>`).join("")}</div>
         <div class="label">글자 크기</div>
         <div class="chips">${Object.entries({ small:"작게", normal:"보통", large:"크게", xlarge:"아주 크게" }).map(([k, v]) => `<button class="chip" data-s="${k}">${v}</button>`).join("")}</div>
@@ -1105,7 +1176,14 @@ function pickDesign(book, isNew){
     draft.series = $("#d-series", m).value.trim();
     m.querySelectorAll(".th").forEach(b => b.classList.toggle("on", b.dataset.t === draft.theme));
     m.querySelectorAll(".dot").forEach(b => b.classList.toggle("on", b.dataset.c === draft.coverColor));
-    m.querySelectorAll(".chip").forEach(b => b.classList.toggle("on", b.dataset.s === draft.size));
+    m.querySelectorAll("[data-s]").forEach(b => b.classList.toggle("on", b.dataset.s === draft.size));
+    const hasP = !!draft.coverPhoto;
+    $("#d-thumb", m).hidden = !hasP; if (hasP) $("#d-thumb", m).src = draft.coverPhoto;
+    $("#d-photo-del", m).hidden = !hasP; $("#d-photo-opts", m).hidden = !hasP;
+    m.querySelectorAll("[data-pl]").forEach(b => b.classList.toggle("on", b.dataset.pl === (draft.photoLayout || "full")));
+    m.querySelectorAll("[data-pp]").forEach(b => b.classList.toggle("on", b.dataset.pp === (draft.photoPos || "mid")));
+    $("#d-dim-row", m).hidden = (draft.photoLayout || "full") !== "full";
+    $("#d-dim", m).value = draft.photoDim ?? 45;
     const t = bookTheme(draft);
     const firstH = draft.blocks.findIndex(b => b.k === "h1");
     const sample = draft.blocks.slice(Math.max(0, firstH), Math.max(0, firstH) + 6).map(b => b.k === "img" ? { k:"p", x:"[그림]" } : b);
@@ -1118,6 +1196,16 @@ function pickDesign(book, isNew){
     if (b.dataset.t){ draft.theme = b.dataset.t; const t = theme(b.dataset.t); if (t.big && draft.size === "normal") draft.size = "large"; render(); }
     else if (b.dataset.c){ draft.coverColor = b.dataset.c; render(); }
     else if (b.dataset.s){ draft.size = b.dataset.s; render(); }
+    else if (b.dataset.pl){ draft.photoLayout = b.dataset.pl; render(); }
+    else if (b.dataset.pp){ draft.photoPos = b.dataset.pp; render(); }
+    else if (b.id === "d-photo-del"){ delete draft.coverPhoto; render(); }
+  });
+  $("#d-dim", m).addEventListener("input", e => { draft.photoDim = +e.target.value; render(); });
+  $("#d-photo", m).addEventListener("change", async e => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try { busy(true, "사진을 표지 크기로 줄이는 중…"); draft.coverPhoto = await shrinkPhoto(f); draft.photoLayout = draft.photoLayout || "full"; render(); }
+    catch (err){ alert(err.message); }
+    finally { busy(false); }
   });
   ["#d-title", "#d-author", "#d-sub", "#d-series"].forEach(s => $(s, m).addEventListener("input", render));
   const close = () => { m.remove(); $("#theme-css").textContent = ""; };
@@ -1291,7 +1379,9 @@ function openReader(book){
       <div class="row"><button class="btn" data-z="-1">가−</button><output id="o-size"></output><button class="btn" data-z="1">가+</button></div>
       <div class="label">책 모양</div>
       <div class="chips">${THEMES.map(x => `<button class="chip ${x.id === book.theme ? "on" : ""}" data-t="${x.id}">${x.name}</button>`).join("")}</div>
-      <p class="muted" style="font-size:12px;margin-top:18px">바꾼 모양은 EPUB을 받을 때도 그대로 쓰입니다.</p></div>`);
+      <button class="btn primary" id="o-design" style="width:100%;margin-top:18px">표지·디자인 바꾸기 (사진 넣기)</button>
+      <p class="muted" style="font-size:12px;margin-top:12px">바꾼 모양은 EPUB을 받을 때도 그대로 쓰입니다.</p></div>`);
+    $("#o-design", p).onclick = () => { closePanels(); $("#r-design").onclick(); };
     const order = Object.keys(SIZES);
     const show = () => $("#o-size", p).textContent = { small:"작게", normal:"보통", large:"크게", xlarge:"아주 크게" }[book.size || "normal"];
     show();
