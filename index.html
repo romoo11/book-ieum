@@ -88,7 +88,14 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 .fmt{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;justify-content:center}
 .fmt i{font-style:normal;font-size:12px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 8px;color:var(--ink)}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:22px 18px}
-.bookcard{background:none;border:0;padding:0;text-align:left;color:inherit}
+.book{position:relative}
+.bookcard{background:none;border:0;padding:0;text-align:left;color:inherit;width:100%}
+.bk-del{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(15,29,46,.62);color:#fff;display:flex;align-items:center;justify-content:center;padding:0;opacity:.85;transition:.15s;z-index:2}
+.bk-del svg{width:16px;height:16px}
+.bk-del:hover,.bk-del:focus-visible{background:var(--danger);opacity:1}
+@media (hover:hover){.bk-del{opacity:0}.book:hover .bk-del,.bk-del:focus-visible{opacity:.9}}
+.toast{display:flex;align-items:center;white-space:nowrap}
+.toast button{margin-left:12px;background:none;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:999px;padding:3px 12px;font-size:13px}
 .bookcard .cv{aspect-ratio:2/3;border-radius:3px 8px 8px 3px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.15),0 8px 18px rgba(22,40,61,.18);transition:transform .15s}
 .bookcard:hover .cv{transform:translateY(-3px)}
 .bookcard .cv svg{display:block;width:100%;height:100%}
@@ -215,7 +222,7 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 /* 설교이음과 같은 가입 서버를 씁니다(교회이음 교인 명단과는 따로입니다). */
 const SUPABASE_URL = "https://bnfjpkbpjbkuaidysclq.supabase.co";
 const SUPABASE_KEY = "sb_publishable_yeMSSGWEb8G_SebUwf4r1Q_swsWOKW0";
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "1.2.0";
 
 const LIB = {
   jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
@@ -240,10 +247,15 @@ function need(name){
   return loaded[name];
 }
 let toastTimer;
-function toast(t){
-  let el = $(".toast"); if (!el){ el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
+function toast(t, action, onAction){
+  let el = $(".toast"); if (!el){ el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
   el.textContent = t; el.hidden = false; clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.hidden = true, 2600);
+  if (action){
+    const b = document.createElement("button"); b.textContent = action;
+    b.onclick = () => { el.hidden = true; clearTimeout(toastTimer); onAction(); };
+    el.appendChild(b);
+  }
+  toastTimer = setTimeout(() => el.hidden = true, action ? 6000 : 2600);
 }
 function busy(on, text){
   let el = $(".busy");
@@ -1016,7 +1028,8 @@ async function showLibrary(){
     </section>
     <h2 class="sec">내 서재 <small class="muted" style="font-family:var(--sans);font-size:13px;font-weight:400">${state.books.length}권</small></h2>
     ${state.books.length ? `<div class="shelf">${state.books.map(b => `
-      <button class="bookcard" data-id="${b.id}"><div class="cv">${coverSVG(b)}</div><b>${esc(b.title)}</b><small>${esc(b.author || "")}${b.progress ? ` · ${Math.round(b.progress * 100)}% 읽음` : ""}</small></button>`).join("")}</div>`
+      <div class="book"><button class="bookcard" data-id="${b.id}"><div class="cv">${coverSVG(b)}</div><b>${esc(b.title)}</b><small>${esc(b.author || "")}${b.progress ? ` · ${Math.round(b.progress * 100)}% 읽음` : ""}</small></button>
+      <button class="bk-del" data-del="${b.id}" title="서재에서 지우기" aria-label="「${esc(b.title)}」 서재에서 지우기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button></div>`).join("")}</div>`
       : `<div class="card empty">아직 만든 책이 없습니다. 위에서 문서를 넣어 첫 책을 만들어 보세요.</div>`}
     <p class="muted" style="font-size:12px;margin-top:40px;text-align:center">만든 책은 이 기기(브라우저)에 저장됩니다. 다른 기기에서 보려면 EPUB으로 내려받아 옮기세요. · Ver. ${APP_VERSION}</p>
   </main>`;
@@ -1028,6 +1041,16 @@ async function showLibrary(){
   ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) newBook(f); });
   app.querySelectorAll(".bookcard").forEach(c => c.onclick = async () => openReader(await DB.get(c.dataset.id)));
+  app.querySelectorAll(".bk-del").forEach(d => d.onclick = e => { e.stopPropagation(); removeBook(d.dataset.del); });
+}
+
+/* 서재에서 책 지우기: 한 번 묻고, 지운 뒤 잠깐 동안 되돌릴 수 있음 */
+async function removeBook(id, after){
+  const book = await DB.get(id); if (!book) return;
+  if (!confirm(`「${book.title}」을(를) 서재에서 지울까요?\n\n이 기기에 저장된 책만 지워지고, 원래 문서 파일과 내려받은 EPUB은 그대로 있습니다.`)) return;
+  await DB.del(id);
+  if (after) after(); else showLibrary();
+  toast("책을 지웠습니다", "되돌리기", async () => { await DB.put(book); showLibrary(); toast("되돌렸습니다"); });
 }
 
 async function newBook(file){
@@ -1300,7 +1323,7 @@ function openReader(book){
   $("#r-opt").addEventListener("click", () => {
     const p = $(".panel.right"); if (!p) return;
     const b = document.createElement("button"); b.className = "btn danger"; b.textContent = "이 책을 서재에서 지우기"; b.style.margin = "0 18px 18px";
-    b.onclick = async () => { if (!confirm(`「${book.title}」을 서재에서 지울까요?\n(원래 문서 파일은 그대로 있습니다)`)) return; await DB.del(book.id); leave(); showLibrary(); toast("지웠습니다"); };
+    b.onclick = async () => { await DB.put(book); removeBook(book.id, () => { leave(); showLibrary(); }); };
     $(".pb", p).appendChild(b);
   });
 }
