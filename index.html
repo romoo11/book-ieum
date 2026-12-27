@@ -229,7 +229,7 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 /* 설교이음과 같은 가입 서버를 씁니다(교회이음 교인 명단과는 따로입니다). */
 const SUPABASE_URL = "https://bnfjpkbpjbkuaidysclq.supabase.co";
 const SUPABASE_KEY = "sb_publishable_yeMSSGWEb8G_SebUwf4r1Q_swsWOKW0";
-const APP_VERSION = "1.4.0";
+const APP_VERSION = "1.5.0";
 
 const LIB = {
   jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
@@ -309,9 +309,25 @@ const COVER_COLORS = ["#1c3fc4","#16283d","#5b3a8c","#2f5d50","#8c2f39","#a8802f
 const SIZES = { small:15, normal:17, large:19, xlarge:22 };
 const theme = id => THEMES.find(t => t.id === id) || THEMES[0];
 /* 여백 모양은 표지 색을 글의 포인트 색으로 함께 씀 */
+const VERSE_COLORS = [
+  { id:"theme", name:"책 모양 색" }, { id:"#9b1c1c", name:"진한 빨강" }, { id:"#1e3a8a", name:"남색" },
+  { id:"#2f6b3a", name:"초록" }, { id:"#7a4a1e", name:"갈색" }, { id:"none", name:"색 없음" },
+];
+/* 어두운 종이(밤 읽기)에서는 색을 밝게 섞어 읽히게 함 */
+function lighten(hex, k){
+  const n = parseInt(hex.slice(1), 16), f = v => Math.round(v + (255 - v) * k);
+  return "#" + [n >> 16, (n >> 8) & 255, n & 255].map(v => f(v).toString(16).padStart(2, "0")).join("");
+}
 function bookTheme(book){
-  const t = theme(book.theme), c = book.coverColor;
-  return t.editorial && c && !isLight(c) ? { ...t, accent: c } : t;
+  const t0 = theme(book.theme), c = book.coverColor;
+  const t = t0.editorial && c && !isLight(c) ? { ...t0, accent: c } : { ...t0 };
+  const vc = book.verseColor || "theme";
+  if (vc !== "none"){
+    const col = vc === "theme" ? t.accent : vc;
+    t.verse = t.dark && vc !== "theme" ? lighten(col, 0.45) : col;
+    t.verseBold = book.verseBold !== false;
+  }
+  return t;
 }
 
 /* scope: 읽기 화면은 ".bk", EPUB은 "body" */
@@ -356,6 +372,8 @@ ${s} .colophon{padding-top:30%}
 ${s} .colophon .cl-title{font-family:${t.head};font-size:1.25em;font-weight:700;margin:0 0 1em;text-indent:0;padding-top:1em;border-top:1px solid ${t.dark ? "rgba(255,255,255,.15)" : "rgba(20,26,46,.12)"}}
 ${s} .colophon p.cl{display:flex;gap:1.2em;margin:.25em 0;text-indent:0;font-size:.9em}
 ${s} .colophon p.cl b{width:4.5em;color:${t.soft};font-weight:700;flex-shrink:0}
+${t.verse ? `${s} .vs{color:${t.verse};${t.verseBold ? "font-weight:700;" : ""}}
+${s} p.meta{color:${t.verse}}` : ""}
 ${t.editorial ? `
 ${s} h1, ${s} h2{letter-spacing:-.025em;font-weight:800}
 ${s} h1{font-size:1.8em;margin:0 0 1.1em}
@@ -370,7 +388,7 @@ ${s} .opener .art svg{display:block;width:100%;height:100%}
 ${s} blockquote{border:0;padding:0;margin:1.8em 0;text-align:center;color:${t.accent};font-weight:700;font-size:1.12em;line-height:1.75}
 ${s} blockquote::before{content:"\\201C";display:block;font-size:2.6em;line-height:1;height:.55em;opacity:.35;font-family:Georgia,serif}
 ${s} blockquote p{text-align:center}
-${s} .meta{color:${t.soft};margin:-.4em 0 1.4em}
+${s} .meta{color:${t.verse || t.soft};margin:-.4em 0 1.4em}
 ${s} .titlepage .tp-title, ${s} .titlepage .tp-sub, ${s} .titlepage .tp-author{text-align:left}
 ${s} .titlepage .tp-title{font-size:2.3em;font-weight:800;letter-spacing:-.03em}
 ${s} .titlepage .tp-author{letter-spacing:0;font-weight:700;color:${t.ink}}
@@ -852,12 +870,23 @@ function chapterInfo(text, seq){
   return { no: seq, unit: "장", title: text };
 }
 const two = n => String(n).padStart(2, "0");
-function blocksToHTML(blocks, forEpub, ed, accent){
+/* 말씀 인용: 따옴표로 묶인 말 바로 뒤에 (1:2), (막 1:2), (마가복음 8:27–38) 같은 장절이 붙은 곳 */
+const VERSE_RE = /(["“「『'‘])([^"”」』'’]{1,400}?)(["”」』'’])(\s*\((?:\d{1,3}\s*절?(?:\s*[-–~]\s*\d{1,3})?\s*절\)|(?:[가-힣]{1,8}\s*)?\d{1,3}\s*(?::|：|장\s*)\s*\d{1,3}(?:\s*절)?(?:\s*[-–~]\s*\d{1,3}(?:\s*:\s*\d{1,3})?(?:\s*절)?)?(?:\s*[,;]\s*\d{1,3}(?:\s*:\s*\d{1,3})?(?:\s*[-–~]\s*\d{1,3})?)*\)))/g;
+function rich(x, verse){
+  if (!verse || !x) return esc(x);
+  let out = "", last = 0;
+  for (const m of x.matchAll(VERSE_RE)){
+    out += esc(x.slice(last, m.index)) + `<span class="vs">${esc(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(x.slice(last));
+}
+function blocksToHTML(blocks, forEpub, ed, accent, verse){
   let html = "", list = false, no = 0, hid = 0;
   const close = () => { if (list){ html += "</ul>"; list = false; } };
   for (let i = 0; i < blocks.length; i++){
     const b = blocks[i];
-    if (b.k === "li"){ if (!list){ html += "<ul>"; list = true; } html += `<li>${esc(b.x)}</li>`; continue; }
+    if (b.k === "li"){ if (!list){ html += "<ul>"; list = true; } html += `<li>${rich(b.x, verse)}</li>`; continue; }
     close();
     const id = forEpub ? "" : ` id="h${++hid}"`;
     if (b.k === "h1"){
@@ -873,11 +902,11 @@ function blocksToHTML(blocks, forEpub, ed, accent){
     }
     else if (b.k === "h2") html += `<h2${id}>${esc(b.x)}</h2>`;
     else if (b.k === "h3") html += `<h3>${esc(b.x)}</h3>`;
-    else if (b.k === "quote") html += `<blockquote><p>${esc(b.x)}</p></blockquote>`;
+    else if (b.k === "quote") html += `<blockquote><p>${rich(b.x, verse)}</p></blockquote>`;
     else if (b.k === "meta") html += `<p class="meta">${esc(b.x)}</p>`;
     else if (b.k === "hr") html += forEpub ? `<hr class="scene"/>` : "<hr>";
     else if (b.k === "img") html += forEpub ? `<figure><img src="${b.file}" alt=""/></figure>` : `<figure><img src="${b.src}" alt=""></figure>`;
-    else html += `<p>${esc(b.x)}</p>`;
+    else html += `<p>${rich(b.x, verse)}</p>`;
   }
   close();
   return html;
@@ -1004,7 +1033,7 @@ nav#toc .lb{display:inline-block;min-width:3.6em;font-size:.8em;font-weight:700}
   zip.file("OEBPS/images/cover.jpg", await coverJPEG(book), { base64:true });
   zip.file("OEBPS/text/cover.xhtml", page(book.title, `<section class="cover" epub:type="cover"><img src="../images/cover.jpg" alt="${esc(book.title)}" style="height:96vh;max-width:100%"/></section>`));
   zip.file("OEBPS/text/title.xhtml", page(book.title, `<section class="titlepage" epub:type="titlepage"><p class="tp-title">${esc(book.title)}</p>${book.subtitle ? `<p class="tp-sub">${esc(book.subtitle)}</p>` : ""}<p class="tp-author">${esc(book.author || "")}</p></section>`));
-  chapters.forEach((c, i) => zip.file(`OEBPS/text/ch${String(i + 1).padStart(3, "0")}.xhtml`, page(c.title || book.title, `<section epub:type="chapter">${blocksToHTML(c.blocks, true, t.editorial, t.accent)}</section>`)));
+  chapters.forEach((c, i) => zip.file(`OEBPS/text/ch${String(i + 1).padStart(3, "0")}.xhtml`, page(c.title || book.title, `<section epub:type="chapter">${blocksToHTML(c.blocks, true, t.editorial, t.accent, !!t.verse)}</section>`)));
   // 차례
   let navItems = "", seq = 0;
   chapters.forEach((c, i) => {
@@ -1238,6 +1267,10 @@ function pickDesign(book, isNew){
         </div>
         <div class="label">표지 색 <small class="muted" style="font-weight:400">— 사진 표지에서는 선 색으로 쓰입니다</small></div>
         <div class="dots">${COVER_COLORS.map(c => `<button class="dot" data-c="${c}" style="background:${c}" aria-label="표지 색 ${c}"></button>`).join("")}</div>
+        <div class="label">말씀 인용 색 <small class="muted" style="font-weight:400">— 따옴표 뒤에 장절이 붙은 곳, 예: "…"(1:2)</small></div>
+        <div class="chips">${VERSE_COLORS.map(v => `<button class="chip" data-vc="${v.id}">${v.id.startsWith("#") ? `<i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${v.id};margin-right:6px;vertical-align:0"></i>` : ""}${v.name}</button>`).join("")}<button class="chip" data-vb="1">굵게</button></div>
+        <p class="pv-verse" id="d-verse" style="margin:10px 0 0;font-size:14px;line-height:1.8;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px"></p>
+        <p class="muted" style="margin:6px 0 0;font-size:12px" id="d-verse-n"></p>
         <div class="label">글자 크기</div>
         <div class="chips">${Object.entries({ small:"작게", normal:"보통", large:"크게", xlarge:"아주 크게" }).map(([k, v]) => `<button class="chip" data-s="${k}">${v}</button>`).join("")}</div>
         <div class="label">장 나누기</div>
@@ -1250,6 +1283,7 @@ function pickDesign(book, isNew){
   document.body.appendChild(m);
   const chapters = book.blocks.filter(b => b.k === "h1").length, subs = book.blocks.filter(b => b.k === "h2").length;
   $("#d-stat", m).textContent = `찾은 장 ${chapters}개${subs ? `, 소제목 ${subs}개` : ""} · 문단 ${book.blocks.filter(b => b.k === "p").length}개` + (chapters ? "" : " — 장 제목을 찾지 못해 한 덩어리로 엮습니다") + (book.notesRemoved ? ` · 원고 편집 설명 ${book.notesRemoved}곳은 뺐습니다` : "");
+  const verseN = book.blocks.reduce((n, b) => n + (b.x && (b.k === "p" || b.k === "li" || b.k === "quote") ? [...b.x.matchAll(VERSE_RE)].length : 0), 0);
   const render = () => {
     draft.title = $("#d-title", m).value.trim() || "제목 없음";
     draft.author = $("#d-author", m).value.trim();
@@ -1265,11 +1299,17 @@ function pickDesign(book, isNew){
     m.querySelectorAll("[data-pp]").forEach(b => b.classList.toggle("on", b.dataset.pp === (draft.photoPos || "mid")));
     $("#d-dim-row", m).hidden = (draft.photoLayout || "full") !== "full";
     $("#d-dim", m).value = draft.photoDim ?? 45;
+    m.querySelectorAll("[data-vc]").forEach(b => b.classList.toggle("on", b.dataset.vc === (draft.verseColor || "theme")));
+    const vb = $("[data-vb]", m); vb.classList.toggle("on", draft.verseBold !== false); vb.hidden = draft.verseColor === "none";
+    const tv = bookTheme(draft);
+    $("#d-verse", m).innerHTML = `마가복음은 ${tv.verse ? `<span style="color:${tv.verse};${tv.verseBold ? "font-weight:700" : ""}">"네 길을 준비하리라"(1:2)</span>` : `"네 길을 준비하리라"(1:2)`}로 시작해, 길에서 제자들을 가르치십니다.`;
+    $("#d-verse-n", m).textContent = verseN ? `이 원고에서 말씀 인용 ${verseN}곳을 찾았습니다.` : "이 원고에서는 따옴표 뒤에 장절이 붙은 말씀 인용을 찾지 못했습니다.";
+    $("#d-verse", m).style.background = tv.paper; $("#d-verse", m).style.color = tv.ink; $("#d-verse", m).style.fontFamily = tv.body;
     const t = bookTheme(draft);
     const firstH = draft.blocks.findIndex(b => b.k === "h1");
     const sample = draft.blocks.slice(Math.max(0, firstH), Math.max(0, firstH) + 6).map(b => b.k === "img" ? { k:"p", x:"[그림]" } : b);
     $("#theme-css").textContent = themeCSS(t, ".pv-page", sizePx(draft));
-    $("#pv", m).innerHTML = `<div class="pv-cover">${coverSVG(draft)}</div><div class="pv-page">${blocksToHTML(sample, false, t.editorial, t.accent).replace(/ class="chap"/g, "").replace(/opener chap/g, "opener")}</div>`;
+    $("#pv", m).innerHTML = `<div class="pv-cover">${coverSVG(draft)}</div><div class="pv-page">${blocksToHTML(sample, false, t.editorial, t.accent, !!t.verse).replace(/ class="chap"/g, "").replace(/opener chap/g, "opener")}</div>`;
     const h1 = $("#pv h1", m); if (h1) h1.style.marginTop = "0";
   };
   m.addEventListener("click", e => {
@@ -1277,6 +1317,8 @@ function pickDesign(book, isNew){
     if (b.dataset.t){ draft.theme = b.dataset.t; const t = theme(b.dataset.t); if (t.big && draft.size === "normal") draft.size = "large"; render(); }
     else if (b.dataset.c){ draft.coverColor = b.dataset.c; render(); }
     else if (b.dataset.s){ draft.size = b.dataset.s; render(); }
+    else if (b.dataset.vc){ draft.verseColor = b.dataset.vc; render(); }
+    else if (b.dataset.vb){ draft.verseBold = draft.verseBold === false; render(); }
     else if (b.dataset.pl){ draft.photoLayout = b.dataset.pl; render(); }
     else if (b.dataset.pp){ draft.photoPos = b.dataset.pp; render(); }
     else if (b.id === "d-photo-del"){ delete draft.coverPhoto; render(); }
@@ -1334,7 +1376,7 @@ function openReader(book){
     flow.innerHTML = `<div class="cover">${coverSVG(book)}</div>
     <div class="titlepage"><p class="tp-title">${esc(book.title)}</p>${book.subtitle ? `<p class="tp-sub">${esc(book.subtitle)}</p>` : ""}<p class="tp-author">${esc(book.author || "")}</p></div>
     <div class="tocpage"></div>
-    ${blocksToHTML(book.blocks, false, t.editorial, t.accent)}
+    ${blocksToHTML(book.blocks, false, t.editorial, t.accent, !!t.verse)}
     ${colophonHTML(book)}`;
     // 차례 쪽: 장(h1)과 소제목(h2)
     const hs = [...flow.querySelectorAll("h1,h2")];
