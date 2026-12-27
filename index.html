@@ -229,7 +229,7 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 /* 설교이음과 같은 가입 서버를 씁니다(교회이음 교인 명단과는 따로입니다). */
 const SUPABASE_URL = "https://bnfjpkbpjbkuaidysclq.supabase.co";
 const SUPABASE_KEY = "sb_publishable_yeMSSGWEb8G_SebUwf4r1Q_swsWOKW0";
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "1.6.0";
 
 const LIB = {
   jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
@@ -398,6 +398,7 @@ ${s} .titlepage .tp-author{letter-spacing:0;font-weight:700;color:${t.ink}}
 /* 표지 그림(SVG). 서재·읽기 화면·EPUB이 같은 표지를 씀 */
 function coverSVG(book, forEpub){
   const t = theme(book.theme);
+  if (book.coverImage && !book.coverPhoto) return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 900" preserveAspectRatio="xMidYMid meet"><rect width="600" height="900" fill="#fff"/><image href="${book.coverImage}" xlink:href="${book.coverImage}" x="0" y="0" width="600" height="900" preserveAspectRatio="xMidYMid meet"/></svg>`;
   if (book.coverPhoto) return photoCover(book, t);
   const bg = book.coverColor || COVER_COLORS[0];
   const light = isLight(bg);
@@ -542,12 +543,113 @@ async function readDocument(file){
   else if (ext === "hwpx") blocks = await fromHwpx(buf);
   else if (ext === "hwp") blocks = await fromHwp(buf);
   else if (ext === "pdf") blocks = await fromPdf(buf);
-  else throw new Error("이 형식은 아직 읽지 못합니다: ." + ext + "\n한글(hwp·hwpx), 워드(docx), PDF, 텍스트(txt·md)를 넣어 주세요.");
+  else throw new Error("이 형식은 아직 읽지 못합니다: ." + ext + "\n한글(hwp·hwpx), 워드(docx), PDF, 텍스트(txt·md), 전자책(epub)을 넣어 주세요.");
   const meta = blocks.meta;
   blocks = blocks.filter(b => b.k === "hr" || b.k === "img" || (b.x && b.x.trim()));
   blocks.meta = meta;
   if (!blocks.some(b => b.k !== "img")) throw new Error("문서에서 글자를 찾지 못했습니다. (스캔한 그림 PDF는 글자를 읽을 수 없습니다)");
   return finish(blocks, name.replace(/\.[^.]+$/, ""));
+}
+
+/* ── 받은 전자책(EPUB) 읽기 ──
+   다른 사람이 보낸 EPUB 파일을 북이음 서재에 넣어 같은 화면으로 읽습니다.
+   책 안의 글·제목·그림·표지를 꺼내 북이음 블록으로 바꿉니다. 보호(DRM)가 걸린 책은 열 수 없습니다. */
+async function fromEpub(buf){
+  await need("jszip");
+  let zip;
+  try { zip = await JSZip.loadAsync(buf); } catch { throw new Error("EPUB 파일이 깨져 있어 열 수 없습니다."); }
+  const xml = async path => { const f = zip.file(path); if (!f) return null; return new DOMParser().parseFromString(await f.async("string"), "application/xml"); };
+  const enc = await xml("META-INF/encryption.xml");
+  if (enc){
+    const algs = [...enc.getElementsByTagNameNS("*", "EncryptionMethod")].map(e => e.getAttribute("Algorithm") || "");
+    if (algs.some(a => !/idpf\.org\/2008\/embedding|ns\.adobe\.com\/pdf\/enc#RC/.test(a)))
+      throw new Error("이 전자책은 보호(DRM)가 걸려 있어 열 수 없습니다.\n서점에서 산 책은 그 서점 앱에서 읽어 주세요.");
+  }
+  const container = await xml("META-INF/container.xml");
+  const opfPath = container && container.getElementsByTagNameNS("*", "rootfile")[0]?.getAttribute("full-path");
+  const opf = opfPath && await xml(opfPath);
+  if (!opf) throw new Error("EPUB 안에서 책 정보(content.opf)를 찾지 못했습니다.");
+  const base = opfPath.includes("/") ? opfPath.replace(/[^/]*$/, "") : "";
+  const join = (dir, href) => {
+    const parts = (dir + decodeURIComponent(href.split("#")[0])).split("/"), out = [];
+    for (const x of parts){ if (x === "..") out.pop(); else if (x !== "." && x !== "") out.push(x); }
+    return out.join("/");
+  };
+  const dc = n => (opf.getElementsByTagNameNS("*", n)[0]?.textContent || "").trim();
+  const items = {};
+  for (const it of opf.getElementsByTagNameNS("*", "item"))
+    items[it.getAttribute("id")] = { path: join(base, it.getAttribute("href")), type: it.getAttribute("media-type") || "", props: it.getAttribute("properties") || "" };
+  const byPath = {}; for (const id in items) byPath[items[id].path] = items[id];
+  // 표지 그림
+  let coverItem = Object.values(items).find(i => /cover-image/.test(i.props));
+  if (!coverItem){ const m = [...opf.getElementsByTagNameNS("*", "meta")].find(m => m.getAttribute("name") === "cover"); if (m) coverItem = items[m.getAttribute("content")]; }
+  const dataURL = async path => {
+    const f = zip.file(path); if (!f) return null;
+    const ext = path.split(".").pop().toLowerCase();
+    let type = byPath[path]?.type || (/^(png|jpe?g|gif|bmp|webp|svg)$/.test(ext) ? mime(ext) : "");
+    if (!/^image\//.test(type)) return null;
+    return "data:" + type + ";base64," + await f.async("base64");
+  };
+  const coverImage = coverItem && /^image\//.test(coverItem.type) ? await dataURL(coverItem.path) : null;
+
+  const blocks = []; let subtitle = "";
+  const text = el => (el.textContent || "").replace(/\s+/g, " ").trim();
+  const SKIP_CLASS = /\b(cover|titlepage|tocpage|colophon|num|art)\b/;
+  const SKIP_TYPE = /\b(cover|titlepage|toc|landmarks|page-list|colophon|copyright-page)\b/;
+  async function walk(el, dir){
+    for (const n of el.children){
+      const tag = n.localName.toLowerCase();
+      const cls = n.getAttribute("class") || "", typ = n.getAttributeNS("http://www.idpf.org/2007/ops", "type") || n.getAttribute("epub:type") || "";
+      if (/^(script|style|nav|head|svg|math|aside)$/.test(tag) || SKIP_CLASS.test(cls) || SKIP_TYPE.test(typ)){
+        // 그림만 담은 svg 표지가 아닌 일반 svg 그림은 살림
+        if (tag === "svg" && !SKIP_CLASS.test(cls)){ const im = n.getElementsByTagNameNS("*", "image")[0]; if (im) await pushImg(im.getAttribute("href") || im.getAttributeNS("http://www.w3.org/1999/xlink", "href"), dir); }
+        continue;
+      }
+      if (/^h[1-6]$/.test(tag)){
+        const x = n.getAttribute("data-title") || text(n); if (x) blocks.push({ k: tag === "h1" ? "h1" : tag === "h2" ? "h2" : "h3", x });
+      }
+      else if (tag === "p" || tag === "dt" || tag === "dd" || tag === "figcaption" || tag === "caption"){
+        await imgsIn(n, dir);
+        const x = text(n); if (!x) continue;
+        blocks.push({ k: /\bmeta\b/.test(cls) ? "meta" : /\bepi\b/.test(cls) ? "quote" : "p", x });
+      }
+      else if (tag === "li"){ const x = text(n); if (x) blocks.push({ k:"li", x }); }
+      else if (tag === "blockquote"){
+        const ps = [...n.children].filter(c => /^(p|div)$/i.test(c.localName));
+        if (ps.length > 1) for (const c of ps){ const x = text(c); if (x) blocks.push({ k:"quote", x }); }
+        else { const x = text(n); if (x) blocks.push({ k:"quote", x }); }
+      }
+      else if (tag === "hr") blocks.push({ k:"hr" });
+      else if (tag === "img") await pushImg(n.getAttribute("src"), dir);
+      else if (tag === "table"){ for (const tr of n.querySelectorAll("tr")){ const x = [...tr.children].map(text).filter(Boolean).join(" · "); if (x) blocks.push({ k:"p", x }); } }
+      else if (tag === "pre"){ for (const line of (n.textContent || "").split("\n")) if (line.trim()) blocks.push({ k:"p", x: line.trim() }); }
+      else if (n.children.length && [...n.children].some(c => /^(p|div|h[1-6]|ul|ol|li|blockquote|section|figure|img|table|hr|article|header|footer|main|dl|pre)$/i.test(c.localName))) await walk(n, dir);
+      else { await imgsIn(n, dir); const x = text(n); if (x) blocks.push({ k:"p", x }); }
+    }
+  }
+  async function imgsIn(n, dir){ for (const im of n.getElementsByTagName("img")) await pushImg(im.getAttribute("src"), dir); }
+  async function pushImg(href, dir){
+    if (!href) return;
+    const path = join(dir, href);
+    if (coverItem && path === coverItem.path) return;      // 표지는 따로
+    const src = await dataURL(path); if (src) blocks.push({ k:"img", src });
+  }
+  const spine = [...opf.getElementsByTagNameNS("*", "itemref")].filter(r => r.getAttribute("linear") !== "no").map(r => items[r.getAttribute("idref")]).filter(Boolean);
+  for (const it of spine){
+    if (/\bnav\b/.test(it.props) || !/html|xml/.test(it.type)) continue;
+    const f = zip.file(it.path); if (!f) continue;
+    const src = await f.async("string");
+    let doc = new DOMParser().parseFromString(src, "application/xhtml+xml");
+    if (doc.getElementsByTagName("parsererror").length) doc = new DOMParser().parseFromString(src, "text/html");
+    const body = doc.getElementsByTagName("body")[0]; if (!body) continue;
+    const typ = body.getAttributeNS("http://www.idpf.org/2007/ops", "type") || "";
+    if (SKIP_TYPE.test(typ)) continue;
+    const sub = body.querySelector(".tp-sub"); if (sub && !subtitle) subtitle = text(sub);
+    await walk(body, it.path.replace(/[^/]*$/, ""));
+  }
+  // 이어진 같은 그림, 빈 블록 정리
+  const out = blocks.filter((b, i) => !(b.k === "img" && blocks[i - 1]?.k === "img" && blocks[i - 1].src === b.src));
+  return { title: dc("title"), author: dc("creator"), subtitle, blocks: out, coverImage };
 }
 
 /* 글자 인코딩 맞추기: UTF-8이 깨지면 한국어 옛 방식(EUC-KR) */
@@ -1183,15 +1285,15 @@ async function showLibrary(){
       <div class="card">
         <h1>문서를 넣으면<br>바로 한 권의 책이 됩니다</h1>
         <p>한글, 워드, PDF 문서를 올리면 장과 제목을 알아보고 책 모양으로 엮습니다.</p>
-        <p class="muted">마음에 드는 디자인을 고르고, 그 모양 그대로 전자책(EPUB)으로 내려받아 휴대폰·태블릿 책 앱에서 읽을 수 있습니다.</p>
+        <p class="muted">마음에 드는 디자인을 고르고, 그 모양 그대로 전자책(EPUB)으로 내려받아 휴대폰·태블릿 책 앱에서 읽을 수 있습니다. 다른 사람이 보낸 전자책(EPUB)도 넣으면 서재에서 바로 읽힙니다.</p>
         <div class="steps"><span>① 문서 넣기</span><span>② 디자인 고르기</span><span>③ 읽기 · 내려받기</span></div>
       </div>
       <label class="drop" id="drop">
-        <input type="file" id="file" hidden accept=".hwp,.hwpx,.docx,.pdf,.txt,.md">
+        <input type="file" id="file" hidden accept=".hwp,.hwpx,.docx,.pdf,.txt,.md,.epub,application/epub+zip">
         ${brandMark(46)}
         <b>여기에 문서를 끌어 놓거나 눌러서 고르세요</b>
         <small>문서는 서버로 올라가지 않고, 이 기기 안에서 책으로 만듭니다</small>
-        <div class="fmt"><i>한글 hwp</i><i>한글 hwpx</i><i>워드 docx</i><i>PDF</i><i>텍스트 txt</i></div>
+        <div class="fmt"><i>한글 hwp</i><i>한글 hwpx</i><i>워드 docx</i><i>PDF</i><i>텍스트 txt</i><i>받은 전자책 EPUB</i></div>
       </label>
     </section>
     <h2 class="sec">내 서재 <small class="muted" style="font-family:var(--sans);font-size:13px;font-weight:400">${state.books.length}권</small></h2>
@@ -1223,6 +1325,7 @@ async function removeBook(id, after){
 
 async function newBook(file){
   busy(true, `「${file.name}」을 읽는 중…`);
+  if (/\.epub$/i.test(file.name)) return importEpub(file);
   try {
     const doc = await readDocument(file);
     busy(false);
@@ -1230,6 +1333,21 @@ async function newBook(file){
       title: doc.title, author: doc.author || (state.user.user_metadata && (state.user.user_metadata.name || state.user.user_metadata.display_name)) || "", subtitle: doc.subtitle,
       blocks: doc.blocks, notesRemoved: doc.notesRemoved, notesChecked: true, theme: "margin", coverColor: COVER_COLORS[0], size: "normal" };
     pickDesign(book, true);
+  } catch (e){ busy(false); console.error(e); alert(e.message || String(e)); }
+}
+
+async function importEpub(file){
+  try {
+    const doc = await fromEpub(await file.arrayBuffer());
+    if (!doc.blocks.some(b => b.k !== "img")) throw new Error("이 전자책에서 글자를 찾지 못했습니다.");
+    const book = { id: uid(), owner: state.user.id, created: Date.now(), source: file.name, received: true,
+      title: doc.title || file.name.replace(/\.epub$/i, ""), author: doc.author, subtitle: doc.subtitle || "",
+      blocks: doc.blocks, notesChecked: true, coverImage: doc.coverImage,
+      theme: "margin", coverColor: COVER_COLORS[0], size: "normal" };
+    await DB.put(book);
+    busy(false);
+    openReader(book);
+    setTimeout(() => toast("받은 전자책을 서재에 넣었습니다"), 300);
   } catch (e){ busy(false); console.error(e); alert(e.message || String(e)); }
 }
 
