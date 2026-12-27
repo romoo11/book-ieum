@@ -229,7 +229,7 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 /* 설교이음과 같은 가입 서버를 씁니다(교회이음 교인 명단과는 따로입니다). */
 const SUPABASE_URL = "https://bnfjpkbpjbkuaidysclq.supabase.co";
 const SUPABASE_KEY = "sb_publishable_yeMSSGWEb8G_SebUwf4r1Q_swsWOKW0";
-const APP_VERSION = "1.3.1";
+const APP_VERSION = "1.4.0";
 
 const LIB = {
   jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
@@ -814,10 +814,33 @@ function finish(blocks, fileStem){
   // 큰 제목(h1)이 하나도 없고 중간 제목만 있으면, 중간 제목을 장으로 올림
   if (!blocks.some(b => b.k === "h1") && blocks.some(b => b.k === "h2")) for (const b of blocks) if (b.k === "h2") b.k = "h1"; else if (b.k === "h3") b.k = "h2";
   for (const b of blocks){ delete b.gapBefore; delete b.gapAfter; delete b.pageEnd; delete b.fixed; }
+  const cut = stripEditNotes(blocks); blocks = cut.blocks;
   // "제목 — 부제" 꼴이면 나눔
   if (title && !subtitle){ const m = title.match(/^(.+?)\s+[—–-]{1,2}\s+(.+)$/); if (m){ title = m[1]; subtitle = m[2]; } }
   if (!title) title = fileStem.replace(/[_]+/g, " ").trim() || "제목 없음";
-  return { title, author, subtitle, blocks };
+  return { title, author, subtitle, blocks, notesRemoved: cut.removed };
+}
+
+/* 원고 편집에 관한 설명(원고를 고친 원칙, 편집 메모 등)은 독자에게 필요 없으므로 뺌.
+   그 제목 줄부터 다음 제목(장·소제목 또는 짧은 제목 줄)이 나오기 전까지 지웁니다. */
+const EDIT_NOTE = /^(원고를\s?(고친|다듬은|손본|편집한)\s?(원칙|방법|기준|방식)|(고친|수정|교정|교열|편집|윤문)\s?(원칙|방침|기준|방법|메모|노트|일러두기|내역|사항)|편집자\s?(메모|노트|주|의\s?말)|원고\s?(수정|편집)\s?(원칙|메모|노트)|출판\s?전\s?확인(할)?\s?(사항|것))\s*[:：]?$/;
+function stripEditNotes(blocks){
+  const out = []; let skip = 0, removed = 0;   // skip: 지우는 중인 제목의 단계(1~4), 0이면 안 지움
+  const level = b => b.k === "h1" ? 1 : b.k === "h2" ? 2 : b.k === "h3" ? 3
+    : (b.k === "p" && b.x.length <= 24 && !/[.?!,:;"”…)]$|[다요죠까네]\.?$/.test(b.x.trim())) ? 4 : 0;
+  for (const b of blocks){
+    const text = (b.x || "").trim().replace(/^[\d.\s)·•-]+/, "");
+    if ((b.k !== "img" && b.k !== "hr") && text.length <= 30 && EDIT_NOTE.test(text)){ skip = level(b) || 4; removed++; continue; }
+    if (skip){
+      const lv = level(b);
+      // 짧은 줄(예: "설교별 메모", "모든 설교에 공통")은 그 안의 작은 제목이므로 같이 지우고,
+      // 장·소제목(h1~h3)이 나오면 멈춤
+      if (lv && lv <= Math.min(skip, 3)){ skip = 0; out.push(b); }
+      continue;
+    }
+    out.push(b);
+  }
+  return { blocks: out, removed };
 }
 
 /* ═════════ 4. 블록 → 책 HTML ═════════ */
@@ -1176,7 +1199,7 @@ async function newBook(file){
     busy(false);
     const book = { id: uid(), owner: state.user.id, created: Date.now(), source: file.name,
       title: doc.title, author: doc.author || (state.user.user_metadata && (state.user.user_metadata.name || state.user.user_metadata.display_name)) || "", subtitle: doc.subtitle,
-      blocks: doc.blocks, theme: "margin", coverColor: COVER_COLORS[0], size: "normal" };
+      blocks: doc.blocks, notesRemoved: doc.notesRemoved, notesChecked: true, theme: "margin", coverColor: COVER_COLORS[0], size: "normal" };
     pickDesign(book, true);
   } catch (e){ busy(false); console.error(e); alert(e.message || String(e)); }
 }
@@ -1226,7 +1249,7 @@ function pickDesign(book, isNew){
   </div>`;
   document.body.appendChild(m);
   const chapters = book.blocks.filter(b => b.k === "h1").length, subs = book.blocks.filter(b => b.k === "h2").length;
-  $("#d-stat", m).textContent = `찾은 장 ${chapters}개${subs ? `, 소제목 ${subs}개` : ""} · 문단 ${book.blocks.filter(b => b.k === "p").length}개` + (chapters ? "" : " — 장 제목을 찾지 못해 한 덩어리로 엮습니다");
+  $("#d-stat", m).textContent = `찾은 장 ${chapters}개${subs ? `, 소제목 ${subs}개` : ""} · 문단 ${book.blocks.filter(b => b.k === "p").length}개` + (chapters ? "" : " — 장 제목을 찾지 못해 한 덩어리로 엮습니다") + (book.notesRemoved ? ` · 원고 편집 설명 ${book.notesRemoved}곳은 뺐습니다` : "");
   const render = () => {
     draft.title = $("#d-title", m).value.trim() || "제목 없음";
     draft.author = $("#d-author", m).value.trim();
@@ -1281,6 +1304,11 @@ const sizePx = b => Math.round(SIZES[b.size || "normal"] * (theme(b.theme).big ?
 /* ── 읽기 화면 ──
    CSS 다단(column)으로 글을 쪽 크기로 흘려 넣고, 한 쪽(또는 두 쪽)씩 옆으로 넘깁니다 */
 function openReader(book){
+  if (!book.notesChecked){
+    const cut = stripEditNotes(book.blocks);
+    book.blocks = cut.blocks; book.notesChecked = true;
+    if (cut.removed){ DB.put(book); setTimeout(() => toast(`원고 편집 설명 ${cut.removed}곳을 책에서 뺐습니다`), 300); }
+  }
   let t = bookTheme(book);
   document.title = book.title + " · 북이음";
   app.innerHTML = `
