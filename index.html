@@ -185,10 +185,52 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 
 /* ───────── 책 디자인(읽기 화면과 EPUB이 같은 규칙을 씀) ───────── */
 .bk{font-size:var(--fs,17px)}
+/* 편집 모드 */
+#editor{position:fixed;inset:0;display:flex;flex-direction:column;background:#eceae6}
+#editor .rbar .tt{flex:1}
+#editor .ebody{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:20px 12px 120px}
+#editor .doc{max-width:720px;margin:0 auto;background:var(--paper,#fff);border-radius:6px;box-shadow:0 4px 20px rgba(0,0,0,.08);padding:36px 44px 60px}
+#editor .help{max-width:720px;margin:0 auto 12px;font-size:13px;color:#6b7280;line-height:1.6}
+.eb{position:relative;border-radius:6px;padding:2px 34px 2px 8px;margin:0 -34px 0 -8px;outline:none;transition:background .15s}
+.eb:hover,.eb:focus-within{background:rgba(196,154,60,.08)}
+.eb [contenteditable]{outline:none;min-height:1.5em;white-space:pre-wrap;word-break:keep-all}
+.eb [contenteditable]:empty::before{content:attr(data-ph);opacity:.4}
+.eb .mb{position:absolute;right:2px;top:4px;width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:#8a8f98;font-size:18px;line-height:1;cursor:pointer;opacity:.55}
+.eb:hover .mb,.eb:focus-within .mb,.eb .mb:focus{opacity:1;background:rgba(0,0,0,.05)}
+@media (hover:none){.eb .mb{opacity:.9}}
+.eb .tag{position:absolute;left:-66px;top:6px;font-size:11px;color:#9aa0a6;width:50px;text-align:right;pointer-events:none}
+@media (max-width:860px){.eb .tag{display:none}#editor .doc{padding:24px 22px 48px}}
+.eb.k-h1 [contenteditable]{font-size:1.6em;font-weight:800;margin:1.2em 0 .4em}
+.eb.k-h2 [contenteditable]{font-size:1.25em;font-weight:700;margin:1em 0 .3em}
+.eb.k-h3 [contenteditable]{font-size:1.08em;font-weight:700;margin:.8em 0 .2em}
+.eb.k-p [contenteditable],.eb.k-li [contenteditable]{margin:.35em 0}
+.eb.k-li [contenteditable]{padding-left:1.2em;position:relative}
+.eb.k-li [contenteditable]::after{content:"•";position:absolute;left:.2em;top:0}
+.eb.k-quote [contenteditable]{margin:.6em 0;padding:.2em 0 .2em 1em;border-left:3px solid var(--acc,#c49a3c);opacity:.9}
+.eb.k-meta [contenteditable]{margin:.2em 0 .8em;color:var(--acc,#c49a3c);font-size:.92em}
+.eb.k-hr .rule{text-align:center;letter-spacing:.4em;opacity:.5;padding:.6em 0}
+.eb.k-img figure{margin:.6em 0;text-align:center}
+.eb.k-img img{display:block;margin:0 auto;max-width:100%;max-height:60vh;border-radius:2px}
+.eb.k-img.s-s img{width:45%}.eb.k-img.s-m img{width:75%}.eb.k-img.s-l img{width:100%}
+.eb.k-img figcaption{font-size:.85em;opacity:.75;margin-top:.4em;text-align:center}
+.emenu{position:fixed;z-index:60;background:#fff;border:1px solid #e3e1dc;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.18);padding:8px;width:240px;max-height:70vh;overflow:auto;font-size:14px;color:#1f2937}
+.emenu .g{font-size:11px;color:#9aa0a6;margin:6px 8px 4px}
+.emenu .chips{display:flex;flex-wrap:wrap;gap:4px;padding:0 4px 4px}
+.emenu .chip{font-size:12.5px;padding:5px 9px}
+.emenu button.it{display:flex;width:100%;align-items:center;gap:8px;border:0;background:none;padding:8px 10px;border-radius:8px;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.emenu button.it:hover{background:#f4f2ee}
+.emenu button.it.danger{color:var(--danger,#c0392b)}
+.emenu hr{border:0;border-top:1px solid #eee;margin:4px 0}
+@media (max-width:600px){.emenu{left:8px!important;right:8px;bottom:8px;top:auto!important;width:auto;border-radius:16px}}
 .bk p{margin:0;text-align:justify;orphans:2;widows:2}
 .bk h1,.bk h2,.bk h3{break-after:avoid;-webkit-column-break-after:avoid}
 .bk img{display:block;max-width:100%;max-height:var(--imgmax,70vh);margin:1.2em auto;break-inside:avoid;-webkit-column-break-inside:avoid}
-.bk figure{margin:0}
+.bk figure{margin:1.2em 0;break-inside:avoid;-webkit-column-break-inside:avoid}
+.bk figure img{margin:0 auto}
+.bk figure.fs img{width:45%}
+.bk figure.fm img{width:75%}
+.bk figure.fl img{width:100%}
+.bk figcaption{text-align:center;font-size:.85em;opacity:.75;margin-top:.5em;text-indent:0}
 .bk ul{margin:.6em 0;padding-left:1.4em}
 .bk li{margin:.2em 0}
 .bk hr{border:0;text-align:center;margin:1.6em 0;height:1em}
@@ -229,7 +271,7 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--line)}
 /* 설교이음과 같은 가입 서버를 씁니다(교회이음 교인 명단과는 따로입니다). */
 const SUPABASE_URL = "https://bnfjpkbpjbkuaidysclq.supabase.co";
 const SUPABASE_KEY = "sb_publishable_yeMSSGWEb8G_SebUwf4r1Q_swsWOKW0";
-const APP_VERSION = "1.6.0";
+const APP_VERSION = "1.7.0";
 
 const LIB = {
   jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
@@ -1007,7 +1049,10 @@ function blocksToHTML(blocks, forEpub, ed, accent, verse){
     else if (b.k === "quote") html += `<blockquote><p>${rich(b.x, verse)}</p></blockquote>`;
     else if (b.k === "meta") html += `<p class="meta">${esc(b.x)}</p>`;
     else if (b.k === "hr") html += forEpub ? `<hr class="scene"/>` : "<hr>";
-    else if (b.k === "img") html += forEpub ? `<figure><img src="${b.file}" alt=""/></figure>` : `<figure><img src="${b.src}" alt=""></figure>`;
+    else if (b.k === "img"){
+      const cls = b.size ? ` class="f${b.size}"` : "", cap = b.cap ? `<figcaption>${esc(b.cap)}</figcaption>` : "";
+      html += forEpub ? `<figure${cls}><img src="${b.file}" alt="${esc(b.cap || "")}"/>${cap}</figure>` : `<figure${cls}><img src="${b.src}" alt="${esc(b.cap || "")}">${cap}</figure>`;
+    }
     else html += `<p>${rich(b.x, verse)}</p>`;
   }
   close();
@@ -1097,7 +1142,7 @@ async function makeEpub(book){
     const name = `images/img${String(++imgN).padStart(3, "0")}.${ext}`;
     images.push({ name, type: m[1], data: m[2] });
     zip.file("OEBPS/" + name, m[2], { base64:true });
-    return { k:"img", file: "../" + name };
+    return { ...b, src: undefined, file: "../" + name };
   }).filter(Boolean);
   // 장마다 파일 하나
   const chapters = []; let cur = { title: "", blocks: [] };
@@ -1111,7 +1156,12 @@ async function makeEpub(book){
 html{margin:0;padding:0}
 body{margin:0;padding:0 4%}
 img{display:block;max-width:100%;margin:1.2em auto}
-figure{margin:0}
+figure{margin:1.2em 0}
+figure img{margin:0 auto}
+figure.fs img{width:45%}
+figure.fm img{width:75%}
+figure.fl img{width:100%}
+figcaption{text-align:center;font-size:.85em;opacity:.75;margin-top:.5em;text-indent:0}
 ul{margin:.6em 0;padding-left:1.4em}
 hr.scene{border:0;text-align:center;margin:1.6em 0;height:1em}
 hr.scene::after{content:"*  *  *";letter-spacing:.3em}
@@ -1351,6 +1401,175 @@ async function importEpub(file){
   } catch (e){ busy(false); console.error(e); alert(e.message || String(e)); }
 }
 
+/* ── 편집 모드: 문단을 고치고, 그림을 넣고, 순서를 바꿈 ──
+   쪽으로 나누지 않고 한 줄로 이어진 원고 화면에서 고친 뒤, 마치면 다시 책 모양으로 엮습니다. */
+const KIND_NAMES = { p:"본문", h1:"장 제목", h2:"소제목", h3:"작은 제목", quote:"인용", meta:"본문 줄", li:"목록", hr:"장면 나눔", img:"그림" };
+function openEditor(book){
+  const t = bookTheme(book);
+  const hist = []; let lastSnap = "";
+  const snap = () => JSON.stringify(book.blocks);
+  const remember = () => { const sn = snap(); if (hist[hist.length - 1] !== sn){ hist.push(sn); if (hist.length > 60) hist.shift(); } lastSnap = sn; };
+  lastSnap = snap();
+  let saveT = 0, dirty = false;
+  const save = () => { clearTimeout(saveT); dirty = true; saveT = setTimeout(() => { DB.put(book); dirty = false; }, 500); };
+  const keepOriginal = () => { if (!book.original) book.original = JSON.parse(JSON.stringify(book.blocks)); };
+
+  app.innerHTML = `<div id="editor">
+    <div class="rbar">
+      <button class="ib gold" id="e-done">✓ 다 고쳤어요</button>
+      <div class="tt">${esc(book.title)} · 편집</div>
+      <button class="ib" id="e-undo" disabled>↶ 되돌리기</button>
+      <button class="ib" id="e-reset">처음으로</button>
+    </div>
+    <div class="ebody"><p class="help">글을 눌러 바로 고칠 수 있습니다. 문단 오른쪽 <b>⋮</b>을 누르면 그림 넣기, 모양 바꾸기(장 제목·소제목·인용 등), 옮기기, 지우기를 할 수 있습니다. 고친 내용은 바로 이 기기에 저장됩니다.</p><div class="doc bk" id="e-doc"></div></div>
+  </div>`;
+  const doc = $("#e-doc");
+  doc.style.setProperty("--paper", t.paper); doc.style.color = t.ink; doc.style.fontFamily = t.body; doc.style.setProperty("--acc", t.accent);
+  doc.style.fontSize = sizePx(book) + "px"; doc.style.lineHeight = t.lh;
+  doc.style.background = t.paper;
+  const undoBtn = $("#e-undo");
+  const updUndo = () => undoBtn.disabled = !hist.length;
+
+  function render(focusI, atEnd){
+    doc.innerHTML = book.blocks.map((b, i) => {
+      const tag = `<span class="tag">${KIND_NAMES[b.k] || ""}</span>`, mb = `<button class="mb" data-m="${i}" aria-label="이 문단 메뉴">⋮</button>`;
+      if (b.k === "img") return `<div class="eb k-img s-${b.size || "m"}" data-i="${i}">${tag}<figure><img src="${b.src}" alt="">${b.cap ? `<figcaption>${esc(b.cap)}</figcaption>` : ""}</figure>${mb}</div>`;
+      if (b.k === "hr") return `<div class="eb k-hr" data-i="${i}">${tag}<div class="rule">✻ ✻ ✻</div>${mb}</div>`;
+      return `<div class="eb k-${b.k}" data-i="${i}">${tag}<div contenteditable="true" spellcheck="false" data-ph="글을 쓰세요">${esc(b.x || "")}</div>${mb}</div>`;
+    }).join("") || `<p class="muted">내용이 없습니다.</p>`;
+    if (focusI != null) focusBlock(focusI, atEnd);
+  }
+  function focusBlock(i, atEnd){
+    const el = doc.querySelector(`.eb[data-i="${i}"] [contenteditable]`); if (!el) return;
+    el.focus();
+    const r = document.createRange(); r.selectNodeContents(el); r.collapse(!atEnd);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    el.scrollIntoView({ block:"nearest" });
+  }
+  const idx = el => +el.closest(".eb").dataset.i;
+  const caret = el => { const sel = getSelection(); if (!sel.rangeCount) return 0; const r = sel.getRangeAt(0).cloneRange(); const pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset); return pre.toString().length; };
+  const textOf = el => el.innerText.replace(/\n+$/, "").replace(/\u00a0/g, " ");
+
+  // 글 고치기
+  let typing = -1;
+  doc.addEventListener("focusin", e => { if (e.target.isContentEditable){ typing = idx(e.target); remember(); updUndo(); } });
+  doc.addEventListener("input", e => {
+    if (!e.target.isContentEditable) return;
+    keepOriginal(); book.blocks[idx(e.target)].x = textOf(e.target); lastSnap = snap(); save();
+  });
+  doc.addEventListener("paste", e => {
+    if (!e.target.isContentEditable) return;
+    e.preventDefault();
+    const txt = (e.clipboardData || window.clipboardData).getData("text/plain").replace(/\r/g, "");
+    const parts = txt.split(/\n\s*\n|\n/).map(x => x.trim()).filter(Boolean);
+    if (parts.length <= 1){ document.execCommand("insertText", false, parts[0] || ""); return; }
+    // 여러 문단을 붙이면 문단으로 나눠 넣음
+    remember(); keepOriginal();
+    const i = idx(e.target), el = e.target, c = caret(el), cur = textOf(el);
+    const b = book.blocks[i], before = cur.slice(0, c), after = cur.slice(c);
+    b.x = before + parts[0];
+    const add = parts.slice(1).map(x => ({ k:"p", x }));
+    add[add.length - 1].x += after;
+    book.blocks.splice(i + 1, 0, ...add);
+    lastSnap = snap(); save(); updUndo(); render(i + add.length, true);
+  });
+  doc.addEventListener("keydown", e => {
+    const el = e.target; if (!el.isContentEditable) return;
+    const i = idx(el), b = book.blocks[i];
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing){
+      e.preventDefault(); remember(); keepOriginal();
+      const cur = textOf(el), c = caret(el);
+      b.x = cur.slice(0, c);
+      const nk = /^h[123]$|^meta$/.test(b.k) ? "p" : b.k;
+      book.blocks.splice(i + 1, 0, { k: nk, x: cur.slice(c) });
+      lastSnap = snap(); save(); updUndo(); render(i + 1);
+    } else if (e.key === "Backspace" && !e.isComposing && caret(el) === 0 && getSelection().isCollapsed && i > 0){
+      const prev = book.blocks[i - 1];
+      if (prev.k === "img" || prev.k === "hr") return;
+      e.preventDefault(); remember(); keepOriginal();
+      const len = (prev.x || "").length;
+      prev.x = (prev.x || "") + textOf(el); book.blocks.splice(i, 1);
+      lastSnap = snap(); save(); updUndo(); render(i - 1, true);
+      const pel = doc.querySelector(`.eb[data-i="${i - 1}"] [contenteditable]`);
+      if (pel && pel.firstChild){ const r = document.createRange(); r.setStart(pel.firstChild, Math.min(len, pel.firstChild.length)); r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+    }
+  });
+
+  // 바꾸기 공통
+  function change(fn, focusI){ remember(); keepOriginal(); fn(); lastSnap = snap(); save(); updUndo(); closeMenu(); render(focusI); }
+  function pickImage(i){
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      try { busy(true, "그림을 넣는 중…"); const src = await shrinkPhoto(f); busy(false);
+        change(() => book.blocks.splice(i + 1, 0, { k:"img", src, size:"m" }));
+        const el = doc.querySelector(`.eb[data-i="${i + 1}"]`); if (el) el.scrollIntoView({ block:"center" });
+        toast("그림을 넣었습니다. ⋮에서 크기와 설명을 고를 수 있습니다");
+      } catch (err){ busy(false); alert("그림을 읽지 못했습니다: " + err.message); }
+    };
+    inp.click();
+  }
+
+  // 문단 메뉴
+  let menu = null;
+  function closeMenu(){ if (menu){ menu.remove(); menu = null; } }
+  function openMenu(btn){
+    closeMenu();
+    const i = +btn.dataset.m, b = book.blocks[i], n = book.blocks.length;
+    const isText = b.k !== "img" && b.k !== "hr";
+    menu = document.createElement("div"); menu.className = "emenu";
+    menu.innerHTML = (isText ? `<div class="g">모양</div><div class="chips">${["p","h1","h2","h3","quote","meta","li"].map(k => `<button class="chip ${b.k === k ? "on" : ""}" data-k="${k}">${KIND_NAMES[k]}</button>`).join("")}</div><hr>` : "")
+      + (b.k === "img" ? `<div class="g">그림 크기</div><div class="chips">${[["s","작게"],["m","보통"],["l","가득"]].map(([v, l]) => `<button class="chip ${(b.size || "m") === v ? "on" : ""}" data-sz="${v}">${l}</button>`).join("")}</div>
+        <button class="it" data-a="cap">✎ 그림 설명 ${b.cap ? "고치기" : "달기"}</button><button class="it" data-a="swap">🖼 다른 그림으로 바꾸기</button><hr>` : "")
+      + `<button class="it" data-a="img">📷 아래에 그림 넣기</button>
+        <button class="it" data-a="add">＋ 아래에 문단 넣기</button>
+        <button class="it" data-a="hr">✻ 아래에 장면 나눔 넣기</button><hr>
+        <button class="it" data-a="up" ${i === 0 ? "disabled" : ""}>↑ 위로 옮기기</button>
+        <button class="it" data-a="down" ${i === n - 1 ? "disabled" : ""}>↓ 아래로 옮기기</button><hr>
+        <button class="it danger" data-a="del">🗑 ${b.k === "img" ? "그림" : b.k === "hr" ? "장면 나눔" : "이 문단"} 지우기</button>`;
+    document.body.appendChild(menu);
+    const r = btn.getBoundingClientRect(), mh = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(innerWidth - 248, r.right - 240)) + "px";
+    menu.style.top = (r.bottom + mh + 8 > innerHeight ? Math.max(8, r.top - mh - 4) : r.bottom + 4) + "px";
+    menu.addEventListener("click", e => {
+      const x = e.target.closest("button"); if (!x || x.disabled) return;
+      if (x.dataset.k) return change(() => { b.k = x.dataset.k; }, i);
+      if (x.dataset.sz) return change(() => { b.size = x.dataset.sz; });
+      const a = x.dataset.a;
+      if (a === "cap"){ closeMenu(); const c = prompt("그림 아래에 넣을 설명 (비우면 설명 없음)", b.cap || ""); if (c !== null) change(() => { b.cap = c.trim() || undefined; }); }
+      else if (a === "swap"){ closeMenu(); const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.onchange = async () => { const f = inp.files[0]; if (!f) return; busy(true, "그림을 바꾸는 중…"); try { const src = await shrinkPhoto(f); busy(false); change(() => { b.src = src; }); } catch (err){ busy(false); alert(err.message); } }; inp.click(); }
+      else if (a === "img"){ closeMenu(); pickImage(i); }
+      else if (a === "add") change(() => book.blocks.splice(i + 1, 0, { k:"p", x:"" }), i + 1);
+      else if (a === "hr") change(() => book.blocks.splice(i + 1, 0, { k:"hr" }));
+      else if (a === "up") change(() => book.blocks.splice(i - 1, 0, book.blocks.splice(i, 1)[0]));
+      else if (a === "down") change(() => book.blocks.splice(i + 1, 0, book.blocks.splice(i, 1)[0]));
+      else if (a === "del") change(() => book.blocks.splice(i, 1));
+    });
+  }
+  doc.addEventListener("click", e => { const m = e.target.closest(".mb"); if (m){ e.stopPropagation(); menu && menu.dataset.for === m.dataset.m ? closeMenu() : (openMenu(m), menu.dataset.for = m.dataset.m); } });
+  const outside = e => { if (menu && !menu.contains(e.target) && !e.target.closest(".mb")) closeMenu(); };
+  document.addEventListener("mousedown", outside); document.addEventListener("touchstart", outside, { passive:true });
+  $(".ebody").addEventListener("scroll", () => { if (menu && innerWidth > 600) closeMenu(); }, { passive:true });
+
+  undoBtn.onclick = () => { if (!hist.length) return; book.blocks = JSON.parse(hist.pop()); lastSnap = snap(); save(); updUndo(); closeMenu(); render(); };
+  $("#e-reset").onclick = () => {
+    if (!book.original){ toast("아직 고친 곳이 없습니다"); return; }
+    if (!confirm("고친 내용과 넣은 그림을 모두 버리고, 처음 만들었을 때 상태로 돌릴까요?")) return;
+    remember(); book.blocks = JSON.parse(JSON.stringify(book.original)); delete book.original; lastSnap = snap(); save(); updUndo(); render();
+    toast("처음 상태로 돌렸습니다");
+  };
+  $("#e-done").onclick = async () => {
+    clearTimeout(saveT); closeMenu();
+    document.removeEventListener("mousedown", outside); document.removeEventListener("touchstart", outside);
+    // 빈 문단 정리
+    book.blocks = book.blocks.filter(b => b.k === "img" || b.k === "hr" || (b.x && b.x.trim()));
+    await DB.put(book);
+    openReader(book);
+    if (hist.length) setTimeout(() => toast("고친 내용으로 책을 다시 엮었습니다"), 300);
+  };
+  render();
+}
+
 /* ── 디자인 선택창 ── */
 function pickDesign(book, isNew){
   const m = document.createElement("div"); m.className = "modal";
@@ -1478,6 +1697,7 @@ function openReader(book){
       <button class="ib" id="r-toc">차례</button>
       <div class="tt">${esc(book.title)}</div>
       <button class="ib" id="r-opt">가 가</button>
+      <button class="ib" id="r-edit">편집</button>
       <button class="ib hide-s" id="r-design">디자인</button>
       <button class="ib gold" id="r-epub">EPUB 받기</button>
     </div>
@@ -1508,6 +1728,7 @@ function openReader(book){
   sheet.style.background = t.paper; sheet.style.color = t.ink;
 
   function layout(keepFrac){
+    if (!flow.isConnected) return;   // 이미 다른 화면으로 떠난 뒤
     const frac = keepFrac ?? (R.pages > 1 ? R.page / (R.pages - 1) : 0);
     const W = stage.clientWidth, H = stage.clientHeight;
     const spread = W >= 980 && W > H * 1.15;
@@ -1645,6 +1866,7 @@ function openReader(book){
     t = nt; fill(); layout(frac); DB.put(book);
   }
   $("#r-design").onclick = () => { leave(); pickDesign(book, false); };
+  $("#r-edit").onclick = () => { leave(); book.pos = R.pages > 1 ? R.page / (R.pages - 1) : 0; openEditor(book); };
   $("#r-epub").onclick = async () => {
     busy(true, "전자책(EPUB)을 만드는 중…");
     try { save(await makeEpub(book), safeName(book.title) + ".epub"); toast("EPUB 파일을 내려받았습니다"); }
